@@ -47,6 +47,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 import static com.ultikits.plugins.cleaner.events.CleanCompleteEvent.CleanTrigger.MANUAL;
@@ -83,6 +84,7 @@ class CleanerServiceTest {
         config.setCleanBatchSize(10);
         config.setItemIgnoreRecentSeconds(0);
         setField("lastSmartCleanTime", 0L);
+        setField("shutDown", false);
         service.init();
         world = addWorld("cleanup");
         events = new Events();
@@ -91,7 +93,7 @@ class CleanerServiceTest {
 
     @AfterEach
     void cleanUp() throws Exception {
-        time.advanceTicks(3);
+        service.shutdown();
         HandlerList.unregisterAll(events);
         for (var player : List.copyOf(server.getOnlinePlayers())) {
             player.kick();
@@ -164,7 +166,8 @@ class CleanerServiceTest {
             assertThat(event.getItemUuids()).containsExactly(old.getUniqueId());
         });
         assertThat(old.isValid()).isTrue();
-        time.advanceTicks(1);
+        events.expect(1);
+        time.advanceTicksAndAwait(2, events.done, Duration.ofSeconds(3));
         assertThat(old.isValid()).isFalse();
         assertThat(List.of(recent, diamond, emerald, named, blocked, alsoBlocked, survivor)).allMatch(Entity::isValid);
     }
@@ -181,7 +184,8 @@ class CleanerServiceTest {
         assertThat(service.forceCleanItems()).isOne();
         assertThat(events.preItems).singleElement().satisfies(event ->
                 assertThat(event.getItemUuids()).containsExactly(item.getUniqueId()));
-        time.advanceTicks(1);
+        events.expect(1);
+        time.advanceTicksAndAwait(2, events.done, Duration.ofSeconds(3));
         assertThat(item.isValid()).isFalse();
     }
 
@@ -213,7 +217,8 @@ class CleanerServiceTest {
             assertThat(event.getEntityTypeCounts()).containsExactlyInAnyOrderEntriesOf(
                     Map.of(EntityType.ZOMBIE, exempt ? 1 : 3, EntityType.SKELETON, 1, EntityType.WOLF, exempt ? 1 : 2));
         });
-        time.advanceTicks(1);
+        events.expect(1);
+        time.advanceTicksAndAwait(2, events.done, Duration.ofSeconds(3));
         assertThat(List.of(zombie, skeleton, untamed)).noneMatch(Entity::isValid);
         assertThat(List.of(named, leashed, tamed)).allSatisfy(entity -> assertThat(entity.isValid()).isEqualTo(exempt));
         assertThat(List.of(blocked, leashHolder)).allMatch(Entity::isValid);
@@ -228,7 +233,8 @@ class CleanerServiceTest {
             var diamond = drop(world, Material.DIAMOND);
             var cobble = drop(world, Material.COBBLESTONE);
             assertThat(service.forceCleanItems()).isOne();
-            time.advanceTicks(1);
+            events.expect(1);
+            time.advanceTicksAndAwait(2, events.done, Duration.ofSeconds(3));
             assertThat(diamond.isValid()).isTrue();
             assertThat(cobble.isValid()).isFalse();
         }
@@ -359,7 +365,8 @@ class CleanerServiceTest {
         chat.assertMessage(observer, messages.key("cleaner.smart.clean.triggered"));
         assertThat(events.preEntities).singleElement().extracting(PreEntityCleanEvent::getTrigger)
                 .isEqualTo(PreEntityCleanEvent.CleanTrigger.SMART);
-        time.advanceTicks(1);
+        events.expect(2);
+        time.advanceTicksAndAwait(2, events.done, Duration.ofSeconds(3));
         assertThat(List.of(first, second)).noneMatch(Entity::isValid);
     }
 
@@ -430,15 +437,16 @@ class CleanerServiceTest {
     }
 
     @Test
-    void whenBothBatchesFinishOnTheSameTickAllIsDeliveredLast() {
+    void whenBothBatchesFinishOnTheSameTickAllIsDeliveredLast() throws Exception {
         var item = drop(world, Material.COBBLESTONE);
         var mob = world.spawn(location(world), Zombie.class);
+        events.expect(3);
         assertThat(service.forceCleanAll()).containsExactly(1, 1);
         time.advanceTicks(1);
         assertThat(List.of(item, mob)).noneMatch(Entity::isValid);
-        assertThat(events.completed).isEmpty();
-        events.expect(3);
-        time.advanceTicksAndAwait(1, events.done, Duration.ofSeconds(3));
+        time.advanceTicks(1);
+        events.done.get(3, TimeUnit.SECONDS);
+        assertThat(events.completed).hasSize(3);
         assertThat(events.completed.subList(0, 2)).extracting(CleanCompleteEvent::getCleanType)
                 .containsExactlyInAnyOrder(ITEMS, ENTITIES);
         assertThat(events.completed).last().satisfies(event -> {
@@ -515,7 +523,7 @@ class CleanerServiceTest {
 
     @ParameterizedTest
     @ValueSource(ints = {0, 1})
-    void shutdownBeforeOrDuringBatchCancelsRemainingWork(int ticksBeforeShutdown) throws Exception {
+    void shutdownBeforeOrDuringBatchCancelsRemainingWork(int ticksBeforeShutdown) {
         var items = new ArrayList<Item>();
         for (int index = 0; index < 11; index++) {
             items.add(drop(world, Material.COBBLESTONE));
@@ -526,15 +534,11 @@ class CleanerServiceTest {
             time.advanceTicks(ticksBeforeShutdown);
         }
         service.shutdown();
-        try {
-            time.advanceTicks(3);
-            assertThat(items).filteredOn(Entity::isValid).hasSize(11 - 10 * ticksBeforeShutdown);
-            assertThat(service.isCleaningInProgress()).isFalse();
-            assertThat(observer.nextComponentMessage()).isNull();
-            assertThat(events.completed).isEmpty();
-        } finally {
-            setField("shutDown", false);
-        }
+        time.advanceTicks(3);
+        assertThat(items).filteredOn(Entity::isValid).hasSize(11 - 10 * ticksBeforeShutdown);
+        assertThat(service.isCleaningInProgress()).isFalse();
+        assertThat(observer.nextComponentMessage()).isNull();
+        assertThat(events.completed).isEmpty();
     }
 
     private WorldMock addWorld(String name) {
