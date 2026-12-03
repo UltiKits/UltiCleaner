@@ -2,7 +2,7 @@
 
 **高性能 Minecraft 服务器清理插件** - 自动清理地面物品和实体，支持智能清理、TPS 自适应和分批处理。
 
-[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-6.3.0%2B-blue.svg)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.1.0%2B-blue.svg)](https://github.com/UltiKits/UltiTools-Reborn)
 
 ## ✨ 功能特性
 
@@ -31,12 +31,30 @@
 
 ## 📦 安装
 
-1. 确保已安装 [UltiTools-API](https://github.com/UltiKits/UltiTools-Reborn) 6.3.0 或更高版本。本模块声明 `api-version: 630`，
+服务器需要 Paper 26.3 和 Java 25。
+
+1. 确保已安装 [UltiTools-API](https://github.com/UltiKits/UltiTools-Reborn) 7.1.0 或更高版本。本模块声明 `api-version: 710`，
    更早的框架会拒绝加载它
 2. 下载最新版本的 UltiCleaner
 3. 将 JAR 文件放入 `plugins/UltiTools/plugins/` 目录
 4. 重启服务器（`/ul reload` 只重载配置，不会加载新的模块 JAR）
 5. 编辑 `plugins/UltiTools/pluginConfig/UltiCleaner/config/cleaner.yml` 配置
+
+### Upgrading From 6.x
+
+Back up the module and its configuration before replacing the JAR, then restart the server. UltiCleaner
+does not save item data itself, but item data written by UltiTools 7.x cannot be opened by 6.x; use the
+pre-upgrade backup if you roll back the framework.
+
+Customizations made in `lang/` are not imported. Use the [old text to new key table](docs/migration-6x-to-7x.md)
+and copy your custom text into `plugins/UltiTools/pluginConfig/UltiCleaner/messages/<locale>.yml` as MiniMessage.
+Run `/ul reload UltiCleaner` to reload these overrides.
+
+The seven default broadcasts now use the player's language (`language: auto`); console replies use
+`fallback-language`. The module no longer replaces old default broadcast values in `config/cleaner.yml`.
+See `messages/reference/` for default messages. To pin a broadcast for all recipients, set your own
+text in the existing `messages.*` config key; legacy `&` color codes and `{TIME}`, `{COUNT}`,
+`{CURRENT}` and `{TOTAL}` still work for the corresponding settings.
 
 ## 🎮 命令
 
@@ -49,6 +67,8 @@
 | `/clean status` | `ulticleaner.clean` | 查看清理状态和倒计时 |
 
 ## ⚙️ 配置文件
+
+`messages.*` 的值留空或设为 `null` 时使用内置广播（`language: auto` 时按玩家语言显示）；填写自定义文本则覆盖全服，支持 `&` 色码和对应的 `{…}` 参数，默认文案见模块目录的 `messages/reference/`。
 
 ```yaml
 # ============ 物品清理 ============
@@ -208,6 +228,12 @@ tps:
 
 ## Known limitations / 已知限制
 
+- **Configuration comments:** UltiTools-API 7.1.0 updates generated comments in `config/cleaner.yml`
+  when they sit directly above their keys. If you insert a note between a generated comment and its key,
+  that entry's comment stays in its original language when `fallback-language` changes. Put your note
+  above the generated comment to keep both the note and automatic language updates.
+- **配置注释：** UltiTools-API 7.1.0 只更新 `config/cleaner.yml` 中紧贴配置键上方的生成注释。若在生成注释与键之间
+  插入备注，切换 `fallback-language` 后该条注释仍保留原语言。请把备注写在生成注释上方，这样既保留备注，生成注释也能随语言更新。
 - **RCON replies:** when an RCON command starts a batched cleanup with eligible targets, the client receives
   only the "Started cleaning …" line. Removal finishes on later ticks, after the RCON reply has already been
   collected, so its completion message is not included in that reply. Do not use the RCON reply as proof of

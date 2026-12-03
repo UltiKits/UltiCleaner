@@ -7,6 +7,23 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- UltiCleaner now targets UltiTools-API 7.1.0 and runs on Paper 26.3 with Java 25. Tasks are owned by
+  the module and cancelled when it unloads. Back up before upgrading: UltiTools item data written by
+  7.x is not readable by 6.x; UltiCleaner itself does not store item data.
+- `/upm uninstall UltiCleaner` now takes effect at the next restart. Queuing the uninstall does not
+  interrupt a cleanup batch in progress.
+- The seven default broadcasts are no longer written in the server's language into `cleaner.yml`,
+  superseding UltiKits/UltiCleaner#17. An omitted value or exact historical English or Chinese default
+  uses the message catalogue instead. With `language: auto`, the same broadcast can reach English
+  and Chinese players in their own languages; console uses `fallback-language`. See `messages/reference/`
+  for defaults, or set your own text in the matching `messages.*` key in `config/cleaner.yml` to pin it
+  for all recipients. Custom values still accept `&` color codes and the old `{…}` arguments.
+- Old `lang/` overrides are not imported. Follow the [mapping table](docs/migration-6x-to-7x.md) to copy
+  customized text into `plugins/UltiTools/pluginConfig/UltiCleaner/messages/<locale>.yml` with MiniMessage
+  syntax, then run `/ul reload UltiCleaner`.
+
 ### Fixed
 
 - Direct server console commands `clean items`, `clean entities` and `clean all` now receive each
@@ -16,6 +33,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 在服务器直接控制台执行 `clean items`、`clean entities` 或 `clean all` 时，现在除了开始提示，还会收到对应的
   完成或取消消息。没有物品可清理时回复数量 0；没有移除实体时仍不发实体完成消息。在线玩家广播保持不变，
   不会向玩家命令发送者额外再回复一次（UltiKits/UltiCleaner#52）。
+
+### Known Limitations / 已知限制
+
+- UltiTools-API 7.1.0 only updates generated `cleaner.yml` comments immediately above their keys.
+  A note inserted between a generated comment and its key prevents that entry's comment from following
+  `fallback-language`. Place your note above the generated comment to keep both the note and automatic updates.
+- UltiTools-API 7.1.0 只更新 `cleaner.yml` 中紧贴键上方的生成注释。若在注释与键之间插入备注，
+  该条注释不会随 `fallback-language` 更新。将备注写在生成注释上方，即可保留备注且不影响更新。
 
 ## [2.0.0] - 2026-10-21
 

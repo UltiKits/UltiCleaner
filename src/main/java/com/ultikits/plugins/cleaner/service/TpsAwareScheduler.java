@@ -1,12 +1,17 @@
 package com.ultikits.plugins.cleaner.service;
 
 import com.ultikits.plugins.cleaner.config.CleanerConfig;
+import com.ultikits.plugins.cleaner.utils.ConsoleText;
 import com.ultikits.plugins.cleaner.utils.ServerTypeUtil;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Scheduled;
 import com.ultikits.ultitools.annotations.Service;
-import org.bukkit.ChatColor;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
+
+import java.util.Locale;
 
 /**
  * TPS-aware scheduler for adaptive cleanup thresholds.
@@ -23,6 +28,9 @@ public class TpsAwareScheduler {
 
     @Autowired
     private CleanerConfig config;
+
+    @Autowired
+    private Messages messages;
     
     // Fallback TPS calculation
     private long lastTickTime = System.currentTimeMillis();
@@ -41,7 +49,8 @@ public class TpsAwareScheduler {
         if (fallbackMonitorEnabled) {
             lastTickTime = System.currentTimeMillis();
         }
-        plugin.getLogger().info(plugin.i18n("log_tps_monitor_initialized").replace("{SERVER}", ServerTypeUtil.getServerSoftware()));
+        plugin.getLogger().info(ConsoleText.render(messages, "cleaner.log.tps.monitor.initialized",
+                Arg.string("server", ServerTypeUtil.getServerSoftware())));
     }
 
     /**
@@ -183,22 +192,10 @@ public class TpsAwareScheduler {
         return (int) (originalThreshold * getThresholdMultiplier());
     }
     
-    /**
-     * Get TPS status description.
-     * 
-     * @return status string
-     */
-    public String getTpsStatus() {
+    public Text getTpsStatusText() {
         double tps = getCurrentTps();
-        String value = String.format("%.2f", tps);
-        String text;
-        if (isCriticalTps()) {
-            text = plugin.i18n("tps_status_critical");
-        } else if (isLowTps()) {
-            text = plugin.i18n("tps_status_low");
-        } else {
-            text = plugin.i18n("tps_status_normal");
-        }
-        return ChatColor.translateAlternateColorCodes('&', text.replace("{TPS}", value));
+        String key = tps < config.getCriticalTpsThreshold() ? "cleaner.tps.status.critical"
+                : tps < config.getLowTpsThreshold() ? "cleaner.tps.status.low" : "cleaner.tps.status.normal";
+        return Text.of(messages.key(key), Arg.string("tps", String.format(Locale.getDefault(Locale.Category.FORMAT), "%.2f", tps)));
     }
 }

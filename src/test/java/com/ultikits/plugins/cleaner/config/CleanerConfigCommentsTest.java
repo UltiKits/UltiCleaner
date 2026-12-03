@@ -1,33 +1,28 @@
 package com.ultikits.plugins.cleaner.config;
 
 import com.ultikits.plugins.cleaner.UltiCleaner;
+import com.ultikits.plugins.cleaner.CleanerTestFixture;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import com.ultikits.plugins.cleaner.i18n.CatalogueText;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.mockito.Answers;
-import org.mockito.Mockito;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * The comments above the keys of {@code config/cleaner.yml} come from the module's language files, so
- * a server set to English writes English comments (UltiKits/UltiCleaner#33; framework
- * UltiTools-Reborn#542). Every case runs the framework's real {@code AbstractConfigEntity#init} on a
- * temporary folder and answers {@code i18n} from the module's real catalogues.
- * <p>
- * 注释从语言文件取：英文服务器写入英文注释，中文服务器写入中文注释；升级时只改注释，不改值。
- */
+@UltiToolsTest(UltiCleaner.class)
 @DisplayName("cleaner.yml writes its comments in the server's language (#33)")
 class CleanerConfigCommentsTest {
 
@@ -67,16 +62,27 @@ class CleanerConfigCommentsTest {
             "messages.clean-progress",
             "messages.clean-cancelled");
 
-    @TempDir
-    Path tempDir;
+    @Autowired private UltiCleaner module;
+    private byte[] original;
 
-    /** {@code item.warn-times} to {@code cleaner_config_comment_item_warn_times}. */
+    @BeforeEach
+    void startWithNoConfigFile() throws IOException {
+        original = Files.readAllBytes(file().toPath());
+        Files.delete(file().toPath());
+    }
+
+    @AfterEach
+    void restoreConfig() throws IOException {
+        Files.write(file().toPath(), original);
+        CleanerTestFixture.fallbackLanguage("en");
+    }
+
     private static String commentKey(String path) {
-        return "cleaner_config_comment_" + path.replace('.', '_').replace('-', '_');
+        return "cleaner.cleaner.config.comment." + path.replace('-', '.');
     }
 
     private File file() {
-        return new File(tempDir.toFile(), "config/cleaner.yml");
+        return CleanerTestFixture.moduleDirectory().resolve("config/cleaner.yml").toFile();
     }
 
     private String read() throws IOException {
@@ -84,30 +90,9 @@ class CleanerConfigCommentsTest {
     }
 
     private CleanerConfig load(String language) throws IOException {
-        Files.createDirectories(file().getParentFile().toPath());
-        // The module's own class, so the framework's real shippedCatalogueTexts reads this module's catalogues from
-        // its code source and recognises a comment it wrote in either language as its own (framework #604, PR #611).
-        UltiToolsPlugin plugin = Mockito.mock(UltiCleaner.class, invocation -> {
-            String name = invocation.getMethod().getName();
-            if ("shippedCatalogueTexts".equals(name)) {
-                return invocation.callRealMethod();
-            }
-            if ("getConfigFolder".equals(name)) {
-                return tempDir.toString();
-            }
-            if ("getConfigFile".equals(name)) {
-                return new File(tempDir.toFile(), invocation.<String>getArgument(0));
-            }
-            if ("i18n".equals(name)) {
-                return CatalogueText.answer(language).answer(invocation);
-            }
-            if ("getPluginName".equals(name)) {
-                return "UltiCleaner";
-            }
-            return Answers.RETURNS_DEFAULTS.answer(invocation);
-        });
+        CleanerTestFixture.fallbackLanguage(language);
         CleanerConfig config = new CleanerConfig();
-        config.init(plugin);
+        config.init(module);
         return config;
     }
 
@@ -116,6 +101,10 @@ class CleanerConfigCommentsTest {
      * leaf line below it), without its indentation and leading {@code # }.
      */
     private static String commentAbove(String text, String path) {
+        return commentAbove(text, path, 1);
+    }
+
+    private static String commentAbove(String text, String path, int linesAbove) {
         String[] lines = text.split("\\R");
         String[] parts = path.split("\\.");
         int from = 0;
@@ -128,7 +117,7 @@ class CleanerConfigCommentsTest {
                     from = i + 1;
                     found = true;
                     if (p == parts.length - 1) {
-                        String above = lines[i - 1].trim();
+                        String above = lines[i - linesAbove].trim();
                         return above.startsWith("# ") ? above.substring(2) : above;
                     }
                     break;
@@ -142,7 +131,7 @@ class CleanerConfigCommentsTest {
     }
 
     @Test
-    @DisplayName("a fresh install under language: en writes the English comment above every one of the 33 keys")
+    @DisplayName("a fresh install under fallback-language: en writes the English comment above every one of the 33 keys")
     void freshInstallWritesEnglishComments() throws IOException {
         load("en");
 
@@ -155,7 +144,7 @@ class CleanerConfigCommentsTest {
     }
 
     @Test
-    @DisplayName("a fresh install under language: zh writes the Chinese comment above every one of the 33 keys")
+    @DisplayName("a fresh install under fallback-language: zh writes the Chinese comment above every one of the 33 keys")
     void freshInstallWritesChineseComments() throws IOException {
         load("zh");
 
@@ -166,25 +155,58 @@ class CleanerConfigCommentsTest {
         }
     }
 
-    @Test
-    @DisplayName("an upgrade: a file written with the Chinese comments gets the English ones, its values stay, and a second start leaves it byte for byte")
-    void upgradeSwitchesTheCommentsAndKeepsTheValues() throws IOException {
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "zh"})
+    void freshInstallExplainsEveryBroadcastOverride(String language) throws IOException {
+        load(language);
+
+        String text = read();
+        String guidance = language.equals("en")
+                ? "Leave the value blank or null to use built-in text (each player's language with language: auto). "
+                        + "Set custom text here to override it for all recipients; supports & color codes and applicable "
+                        + "{…} parameters. Defaults: messages/reference/."
+                : "留空或设为 null 时使用内置文案（language: auto 时按每位玩家的语言显示）。"
+                        + "在此填写自定义文案可覆盖全服，支持 & 色码与适用的 {…} 参数。默认文案见 messages/reference/。";
+        for (String path : PATHS.stream().filter(path -> path.startsWith("messages.")).toList()) {
+            assertThat(commentAbove(text, path)).as("%s comment above %s", language, path).endsWith(guidance);
+        }
+    }
+
+    @ParameterizedTest(name = "operator note below generated comment: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("an upgrade switches recognized comments and keeps the operator's note and values")
+    void upgradeSwitchesOnlyRecognizedCommentsAndKeepsTheValues(boolean noteBelowGeneratedComment) throws IOException {
         load("zh");
         String zhFile = read();
-        String edited = zhFile.replaceFirst("(?m)^(\\s*)interval: 300$", "$1interval: 450")
-                .replaceFirst("(?m)^(\\s*)size: 50$", "$1size: 25");
-        assertThat(edited).as("the edit applied to the written file").isNotEqualTo(zhFile);
+        String oldIntervalComment = "清理间隔（秒）";
+        String operatorNote = "Operator note: keep this";
+        String intervalComments = noteBelowGeneratedComment
+                ? "\n  # " + oldIntervalComment + "\n  # " + operatorNote
+                : "\n  # " + operatorNote + "\n  # " + oldIntervalComment;
+        int noteLinesAbove = noteBelowGeneratedComment ? 1 : 2;
+        String edited = zhFile.replace("\n  # " + oldIntervalComment + "\n  interval: 300",
+                        intervalComments + "\n  interval: 450")
+                .replaceFirst("(?m)^(\\s*)size: 50$", "$1size: 25")
+                .replace("\n  # " + commentAbove(zhFile, "messages.warn") + "\n  warn: null",
+                        "\n  # 清理警告消息 ({TIME}为剩余秒数)\n  warn: '&aWarning: {TIME}'");
+        assertThat(commentAbove(edited, "item.interval", noteLinesAbove)).isEqualTo(operatorNote);
         Files.write(file().toPath(), edited.getBytes(StandardCharsets.UTF_8));
 
         CleanerConfig first = load("en");
 
         String afterFirst = read();
+        assertThat(commentAbove(afterFirst, "item.interval", noteLinesAbove))
+                .as("the operator's note").isEqualTo(operatorNote);
         for (String path : PATHS) {
-            assertThat(commentAbove(afterFirst, path)).as("comment above " + path)
-                    .isEqualTo(CatalogueText.text("en", commentKey(path)));
+            boolean coveredByOperatorNote = noteBelowGeneratedComment && path.equals("item.interval");
+            String expected = coveredByOperatorNote ? oldIntervalComment : CatalogueText.text("en", commentKey(path));
+            assertThat(commentAbove(afterFirst, path, coveredByOperatorNote ? 2 : 1))
+                    .as("generated comment above " + path).isEqualTo(expected);
         }
+        assertThat(afterFirst).contains("\n  interval: 450\n");
         assertThat(first.getItemCleanInterval()).as("the operator's interval").isEqualTo(450);
         assertThat(first.getCleanBatchSize()).as("the operator's batch size").isEqualTo(25);
+        assertThat(first.getWarnMessage()).as("the operator's broadcast override").isEqualTo("&aWarning: {TIME}");
 
         load("en");
 

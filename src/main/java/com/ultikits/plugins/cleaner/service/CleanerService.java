@@ -1,16 +1,22 @@
 package com.ultikits.plugins.cleaner.service;
 
+import com.ultikits.plugins.cleaner.config.BroadcastTemplate;
 import com.ultikits.plugins.cleaner.config.CleanerConfig;
 import com.ultikits.plugins.cleaner.events.CleanCompleteEvent;
 import com.ultikits.plugins.cleaner.events.PreEntityCleanEvent;
 import com.ultikits.plugins.cleaner.events.PreItemCleanEvent;
-import com.ultikits.plugins.cleaner.utils.Placeholders;
+import com.ultikits.plugins.cleaner.utils.ConsoleText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Scheduled;
 import com.ultikits.ultitools.annotations.Service;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.Ticks;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
@@ -20,10 +26,9 @@ import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Tameable;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.*;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntConsumer;
 
@@ -47,7 +52,11 @@ public class CleanerService {
     @Autowired
     private TpsAwareScheduler tpsScheduler;
 
-    private final Plugin bukkitPlugin = Bukkit.getPluginManager().getPlugin("UltiTools");
+    @Autowired
+    private Scheduler scheduler;
+
+    @Autowired
+    private Messages messages;
 
     private Set<String> itemWhitelistCache;
     private Set<EntityType> entityTypesCache;
@@ -66,10 +75,7 @@ public class CleanerService {
     private boolean itemCleaningInProgress = false;
     private boolean entityCleaningInProgress = false;
 
-    // The batch tasks currently running, and whether the module is unloading. The tasks belong to the
-    // UltiTools plugin, so neither Bukkit nor the framework cancels them when this module is unloaded;
-    // shutdown() does (UltiKits/UltiCleaner#26). Main thread only, like every batch tick.
-    private final Set<BukkitTask> batchTasks = new HashSet<>();
+    private final Set<TaskHandle> batchTasks = new HashSet<>();
     private boolean shutDown = false;
     
     /**
@@ -81,17 +87,11 @@ public class CleanerService {
     }
 
     /**
-     * Shutdown the cleaner service, from the module's unload hook.
-     * <p>
-     * The framework cancels the {@code @Scheduled} ticks that start a cleanup, but not a batch task a
-     * cleanup has already started: it belongs to the UltiTools plugin, so it would go on removing
-     * entities after the module is gone (UltiKits/UltiCleaner#26). Every running batch task is
-     * cancelled here, and a batch scheduled but not yet run cancels itself on its first tick. A batch
-     * stopped this way broadcasts nothing and fires no {@link CleanCompleteEvent}.
+     * Clear the batch state without submitting work to the retiring scheduler.
      */
     public void shutdown() {
         shutDown = true;
-        for (BukkitTask task : new ArrayList<>(batchTasks)) {
+        for (TaskHandle task : batchTasks) {
             task.cancel();
         }
         batchTasks.clear();
@@ -120,8 +120,8 @@ public class CleanerService {
                 if (material != null) {
                     itemWhitelistCache.add(material.name());
                 } else {
-                    plugin.getLogger().warn(Placeholders.fill(plugin.i18n("log_unknown_whitelist_material"),
-                            "{VALUE}", String.valueOf(entry)));
+                    plugin.getLogger().warn(ConsoleText.render(messages, "cleaner.log.unknown.whitelist.material",
+                            Arg.string("value", String.valueOf(entry))));
                 }
             }
         }
@@ -133,11 +133,12 @@ public class CleanerService {
                 try {
                     entityTypesCache.add(EntityType.valueOf(type.toUpperCase()));
                 } catch (IllegalArgumentException e) {
-                    plugin.getLogger().warn(plugin.i18n("log_unknown_entity_type").replace("{TYPE}", type));
+                    plugin.getLogger().warn(ConsoleText.render(messages, "cleaner.log.unknown.entity.type",
+                            Arg.string("type", type)));
                 }
             }
             if (!config.getEntityTypes().isEmpty() && entityTypesCache.isEmpty()) {
-                plugin.getLogger().warn(plugin.i18n("log_no_known_entity_types"));
+                plugin.getLogger().warn(ConsoleText.render(messages, "cleaner.log.no.known.entity.types"));
             }
         }
         
@@ -179,9 +180,8 @@ public class CleanerService {
 
     private void warnIfEmpty(String key, List<Integer> configured) {
         if (configured != null && configured.isEmpty()) {
-            plugin.getLogger().warn(Placeholders.fill(plugin.i18n("log_empty_warn_times"),
-                    "{KEY}", key,
-                    "{DEFAULT}", String.valueOf(CleanerConfig.DEFAULT_WARN_TIMES)));
+            plugin.getLogger().warn(ConsoleText.render(messages, "cleaner.log.empty.warn.times",
+                    Arg.string("key", key), Arg.string("default", String.valueOf(CleanerConfig.DEFAULT_WARN_TIMES))));
         }
     }
 
@@ -232,7 +232,7 @@ public class CleanerService {
         
         if (shouldCleanItems || shouldCleanMobs) {
             lastSmartCleanTime = now;
-            broadcastMessage(smartTriggeredText());
+            broadcastMessage(BroadcastTemplate.SMART_TRIGGERED.text(config, messages, Map.of()));
             
             if (shouldCleanItems) {
                 cleanItemsWithBatch(PreItemCleanEvent.CleanTrigger.SMART);
@@ -322,7 +322,7 @@ public class CleanerService {
         Bukkit.getPluginManager().callEvent(preEvent);
         
         if (preEvent.isCancelled()) {
-            broadcastCompletion(cleanCancelledText(), sender);
+            broadcastCompletion(BroadcastTemplate.CANCELLED.text(config, messages, Map.of()), sender);
             done.accept(0);
             return;
         }
@@ -383,7 +383,7 @@ public class CleanerService {
         Bukkit.getPluginManager().callEvent(preEvent);
         
         if (preEvent.isCancelled()) {
-            broadcastCompletion(cleanCancelledText(), sender);
+            broadcastCompletion(BroadcastTemplate.CANCELLED.text(config, messages, Map.of()), sender);
             done.accept(0);
             return;
         }
@@ -414,7 +414,7 @@ public class CleanerService {
      */
     private void fireCompleteEvent(CleanCompleteEvent.CleanType type, int count, long durationMs,
                                    CleanCompleteEvent.CleanTrigger trigger, Runnable afterDispatch) {
-        Bukkit.getScheduler().runTaskAsynchronously(bukkitPlugin, () -> {
+        scheduler.async().run(() -> {
             Bukkit.getPluginManager().callEvent(new CleanCompleteEvent(type, count, durationMs, trigger));
             afterDispatch.run();
         });
@@ -430,8 +430,8 @@ public class CleanerService {
     private void fireAllEvent(int count, long durationMs) {
         Runnable dispatch = () -> Bukkit.getPluginManager().callEvent(new CleanCompleteEvent(
                 CleanCompleteEvent.CleanType.ALL, count, durationMs, CleanCompleteEvent.CleanTrigger.MANUAL));
-        if (Bukkit.isPrimaryThread()) {
-            Bukkit.getScheduler().runTaskAsynchronously(bukkitPlugin, dispatch);
+        if (scheduler.global().isCurrentThread()) {
+            scheduler.async().run(dispatch);
         } else {
             dispatch.run();
         }
@@ -546,35 +546,38 @@ public class CleanerService {
         AtomicInteger currentIndex = new AtomicInteger(0);
         int totalCount = uuids.size();
         
-        Bukkit.getScheduler().runTaskTimer(bukkitPlugin, task -> {
+        TaskHandle batch = scheduler.global().runRepeating(Duration.ZERO, Ticks.TICK, task -> {
             if (shutDown) {
                 task.cancel();
                 batchTasks.remove(task);
                 return;
             }
-            batchTasks.add(task);
             int processed = 0;
             
             while (processed < batchSize && currentIndex.get() < uuids.size()) {
                 UUID uuid = uuids.get(currentIndex.getAndIncrement());
                 Entity entity = Bukkit.getEntity(uuid);
                 
-                if (entity != null && entity.isValid() && !(entity instanceof Player)) {
-                    entity.remove();
-                    removedCount.incrementAndGet();
+                if (entity != null && !(entity instanceof Player)) {
+                    if (!scheduler.entity(entity).isCurrentThread()) {
+                        plugin.getLogger().warn(ConsoleText.render(messages, "cleaner.log.entity.cleanup.wrong.thread",
+                                Arg.string("uuid", uuid.toString())));
+                    } else if (entity.isValid()) {
+                        entity.remove();
+                        removedCount.incrementAndGet();
+                    }
                 }
                 processed++;
             }
             
             // Show progress if enabled
             if (config.isShowCleanProgress() && currentIndex.get() < uuids.size()) {
-                String progressMsg = cleanProgressText()
-                    .replace("{CURRENT}", String.valueOf(currentIndex.get()))
-                    .replace("{TOTAL}", String.valueOf(totalCount));
+                Text progressMsg = BroadcastTemplate.PROGRESS.text(config, messages,
+                        Map.of("current", currentIndex.get(), "total", totalCount));
                 
                 Bukkit.getOnlinePlayers().stream()
                     .filter(Player::isOp)
-                    .forEach(op -> op.sendMessage(ChatColor.translateAlternateColorCodes('&', progressMsg)));
+                    .forEach(op -> messages.send(op, progressMsg));
             }
             
             // Check if done
@@ -583,7 +586,8 @@ public class CleanerService {
                 batchTasks.remove(task);
                 onComplete.accept(removedCount.get());
             }
-        }, 0L, 1L);
+        });
+        batchTasks.add(batch);
     }
     
     /**
@@ -608,90 +612,38 @@ public class CleanerService {
         }
     }
     
-    // ---- Broadcast text: exactly the configured message ----
-    // config/cleaner.yml holds each message in the server's language (UltiCleaner#materializeText at
-    // enable and reload, maintainer decision 2026-09-25), so the text sent is the file's text.
-
-    private String warnText() {
-        return config.getWarnMessage();
-    }
-
-    private String entityWarnText() {
-        return config.getEntityWarnMessage();
-    }
-
-    private String itemCleanedText() {
-        return config.getItemCleanedMessage();
-    }
-
-    private String entityCleanedText() {
-        return config.getEntityCleanedMessage();
-    }
-
-    private String smartTriggeredText() {
-        return config.getSmartCleanTriggeredMessage();
-    }
-
-    private String cleanProgressText() {
-        return config.getCleanProgressMessage();
-    }
-
-    private String cleanCancelledText() {
-        return config.getCleanCancelledMessage();
-    }
-
-    /**
-     * Broadcast a message.
-     */
-    private void broadcastMessage(String message) {
-        String formatted = ChatColor.translateAlternateColorCodes('&', message);
+    private void broadcastMessage(Text message) {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            player.sendMessage(formatted);
+            messages.send(player, message);
         }
     }
-    
-    /**
-     * Broadcast warning message.
-     */
+
     private void broadcastWarn(int seconds) {
-        String message = warnText().replace("{TIME}", String.valueOf(seconds));
-        broadcastMessage(message);
+        broadcastMessage(BroadcastTemplate.ITEM_WARNING.text(config, messages, Map.of("time", seconds)));
     }
-    
-    /**
-     * Broadcast entity warning message.
-     */
+
     private void broadcastEntityWarn(int seconds) {
-        String message = entityWarnText().replace("{TIME}", String.valueOf(seconds));
-        broadcastMessage(message);
+        broadcastMessage(BroadcastTemplate.ENTITY_WARNING.text(config, messages, Map.of("time", seconds)));
     }
-    
-    /**
-     * Broadcast item cleaned message.
-     */
+
     private void broadcastItemCleaned(int count, CommandSender sender) {
-        String message = itemCleanedText().replace("{COUNT}", String.valueOf(count));
-        broadcastCompletion(message, sender);
+        broadcastCompletion(BroadcastTemplate.ITEM_CLEANED.text(config, messages, Map.of("count", count)), sender);
     }
-    
-    /**
-     * Broadcast entity cleaned message.
-     */
+
     private void broadcastEntityCleaned(int count, CommandSender sender) {
         if (count > 0) {
-            String message = entityCleanedText().replace("{COUNT}", String.valueOf(count));
-            broadcastCompletion(message, sender);
+            broadcastCompletion(BroadcastTemplate.ENTITY_CLEANED.text(config, messages, Map.of("count", count)), sender);
         }
     }
 
     /** Keep the player broadcast, and reply to a command sender it does not reach (such as console). */
-    private void broadcastCompletion(String message, CommandSender sender) {
+    private void broadcastCompletion(Text message, CommandSender sender) {
         broadcastMessage(message);
         if (sender != null && !(sender instanceof Player)) {
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
+            messages.send(sender, message);
         }
     }
-    
+
     /**
      * Get remaining seconds until next item cleanup.
      */

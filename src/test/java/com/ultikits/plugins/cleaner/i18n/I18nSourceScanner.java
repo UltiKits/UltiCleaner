@@ -91,7 +91,7 @@ final class I18nSourceScanner {
     static final int FULLWIDTH_LAST = 0xFFEF;
 
     /** Method names whose argument is a catalogue key. */
-    static final Set<String> KEY_METHODS = new HashSet<>(Arrays.asList("i18n", "getLocalizedText"));
+    static final Set<String> KEY_METHODS = new HashSet<>(Arrays.asList("i18n", "getLocalizedText", "key"));
 
     private I18nSourceScanner() {
     }
@@ -540,12 +540,17 @@ final class I18nSourceScanner {
         @Override
         public Void visitMethodInvocation(MethodInvocationTree node, Void p) {
             String name = simpleName(node.getMethodSelect());
+            if (node.getMethodSelect() instanceof MemberSelectTree call && "render".equals(name)
+                    && "ConsoleText".equals(call.getExpression().toString()) && node.getArguments().size() >= 2) {
+                addSite(SiteKind.CALL, line(node), node.getArguments().get(1), false);
+            }
             if (name != null && KEY_METHODS.contains(name)) {
                 List<? extends ExpressionTree> args = node.getArguments();
                 if (args.size() == 1 || args.size() == 2) {
                     ExpressionTree key = args.get(args.size() - 1);
                     boolean passThrough = key instanceof IdentifierTree
-                            && forwardsWrapperParameter(((IdentifierTree) key).getName().toString());
+                            && (forwardsWrapperParameter(((IdentifierTree) key).getName().toString())
+                            || (out.path.endsWith("/ConsoleText.java") && "key".equals(name)));
                     addSite(SiteKind.CALL, line(node), key, passThrough);
                 } else {
                     out.sites.add(new KeySite(SiteKind.CALL, line(node), null,

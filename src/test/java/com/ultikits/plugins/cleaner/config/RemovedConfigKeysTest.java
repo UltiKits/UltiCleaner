@@ -7,9 +7,10 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.ultikits.plugins.cleaner.i18n.CatalogueText;
-import com.ultikits.plugins.cleaner.i18n.CleanerSeams;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.plugins.cleaner.UltiCleaner;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -17,9 +18,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 /**
  * A deleted key stays in the operator's file forever, so the only thing separating "this module
@@ -27,8 +25,10 @@ import static org.mockito.Mockito.when;
  * Every negative assertion below is therefore paired with a positive control run through the same
  * method, on the same kind of file, in the same test class.
  */
+@UltiToolsTest(UltiCleaner.class)
 @DisplayName("RemovedConfigKeys Tests")
 class RemovedConfigKeysTest {
+    @Autowired private Messages messages;
 
     /** A file holding every key this module removed, in the nesting a real cleaner.yml uses. */
     private static final String FILE_WITH_EVERY_REMOVED_KEY =
@@ -54,18 +54,6 @@ class RemovedConfigKeysTest {
 
     private final List<String> warnings = new ArrayList<>();
 
-    /**
-     * The module, answering {@code i18n} from its English catalogue: the assertions below quote the
-     * English guidance an operator reads under {@code language: en}.
-     */
-    private static final UltiToolsPlugin ENGLISH = englishPlugin();
-
-    private static UltiToolsPlugin englishPlugin() {
-        UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
-        when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
-        return plugin;
-    }
-
     private File write(File dir, String name, String body) throws IOException {
         File file = new File(dir, name);
         Files.write(file.toPath(), body.getBytes(StandardCharsets.UTF_8));
@@ -81,7 +69,7 @@ class RemovedConfigKeysTest {
         void reportsEveryLeftoverKey(@TempDir File dir) throws IOException {
             File config = write(dir, "cleaner.yml", FILE_WITH_EVERY_REMOVED_KEY);
 
-            CleanerSeams.warnAboutLeftovers(config, warnings::add, ENGLISH);
+            RemovedConfigKeys.warnAboutLeftovers(config, warnings::add, messages);
 
             assertThat(warnings).hasSize(5);
             assertThat(warnings).allSatisfy(line -> {
@@ -103,7 +91,7 @@ class RemovedConfigKeysTest {
             // which is what makes this zero a measured zero rather than a check that never fires.
             File config = write(dir, "cleaner.yml", FILE_WITH_NO_REMOVED_KEY);
 
-            CleanerSeams.warnAboutLeftovers(config, warnings::add, ENGLISH);
+            RemovedConfigKeys.warnAboutLeftovers(config, warnings::add, messages);
 
             assertThat(warnings).isEmpty();
         }
@@ -114,20 +102,13 @@ class RemovedConfigKeysTest {
             File config = write(dir, "cleaner.yml",
                     "messages:\n  prefix: '&a[Cleaner]'\n  warn: 'x'\n");
 
-            CleanerSeams.warnAboutLeftovers(config, warnings::add, ENGLISH);
+            RemovedConfigKeys.warnAboutLeftovers(config, warnings::add, messages);
 
             assertThat(warnings).hasSize(1);
             assertThat(warnings.get(0)).contains("messages.prefix");
             assertThat(warnings.get(0)).contains("Delete the key");
             assertThat(warnings.get(0)).doesNotContain("chunk.");
 
-            // The guidance must point at the seven sibling messages.* keys, which is where a
-            // prefix actually comes from. It must NOT claim the language catalogue supplies it:
-            // `grep -rn "i18n(" src/main/java` returns two console log lines and nothing else, so
-            // every broadcast is read from the configuration and the catalogue's own copies of
-            // these messages are read by nobody. Telling an operator otherwise inside the very
-            // mechanism this change added to stop false statements of behaviour would be the defect
-            // it exists to remove.
             assertThat(warnings.get(0)).contains("messages.*");
             assertThat(warnings.get(0)).doesNotContain("language catalogue");
         }
@@ -137,7 +118,7 @@ class RemovedConfigKeysTest {
         void chunkGuidanceNamesTheRemoval(@TempDir File dir) throws IOException {
             File config = write(dir, "cleaner.yml", "chunk:\n  enabled: true\n");
 
-            CleanerSeams.warnAboutLeftovers(config, warnings::add, ENGLISH);
+            RemovedConfigKeys.warnAboutLeftovers(config, warnings::add, messages);
 
             assertThat(warnings).hasSize(1);
             assertThat(warnings.get(0)).contains("chunk.enabled");
@@ -147,7 +128,7 @@ class RemovedConfigKeysTest {
         @Test
         @DisplayName("Says nothing when the file does not exist")
         void silentWhenTheFileIsMissing(@TempDir File dir) {
-            CleanerSeams.warnAboutLeftovers(new File(dir, "absent.yml"), warnings::add, ENGLISH);
+            RemovedConfigKeys.warnAboutLeftovers(new File(dir, "absent.yml"), warnings::add, messages);
 
             assertThat(warnings).isEmpty();
         }
@@ -155,7 +136,7 @@ class RemovedConfigKeysTest {
         @Test
         @DisplayName("Says nothing, and does not throw, for a null file")
         void silentForNull() {
-            assertThatCode(() -> CleanerSeams.warnAboutLeftovers(null, warnings::add, ENGLISH))
+            assertThatCode(() -> RemovedConfigKeys.warnAboutLeftovers(null, warnings::add, messages))
                     .doesNotThrowAnyException();
 
             assertThat(warnings).isEmpty();
@@ -166,7 +147,7 @@ class RemovedConfigKeysTest {
         void silentForUnparseableYaml(@TempDir File dir) throws IOException {
             File config = write(dir, "cleaner.yml", "messages:\n  prefix: '&a[Cleaner]\n\t- broken\n");
 
-            assertThatCode(() -> CleanerSeams.warnAboutLeftovers(config, warnings::add, ENGLISH))
+            assertThatCode(() -> RemovedConfigKeys.warnAboutLeftovers(config, warnings::add, messages))
                     .doesNotThrowAnyException();
 
             assertThat(warnings).isEmpty();
@@ -175,7 +156,7 @@ class RemovedConfigKeysTest {
         @Test
         @DisplayName("Says nothing when handed a directory rather than a file")
         void silentForADirectory(@TempDir File dir) {
-            CleanerSeams.warnAboutLeftovers(dir, warnings::add, ENGLISH);
+            RemovedConfigKeys.warnAboutLeftovers(dir, warnings::add, messages);
 
             assertThat(warnings).isEmpty();
         }
@@ -214,7 +195,7 @@ class RemovedConfigKeysTest {
             File file = write(dir, "cleaner.yml",
                     "messages:\n  prefix: '&a[Cleaner]'\n");
 
-            CleanerSeams.warnAboutLeftovers(file, warnings::add, ENGLISH);
+            RemovedConfigKeys.warnAboutLeftovers(file, warnings::add, messages);
 
             assertThat(warnings).hasSize(1);
             assertThat(warnings.get(0))
