@@ -101,6 +101,10 @@ class CleanerConfigCommentsTest {
      * leaf line below it), without its indentation and leading {@code # }.
      */
     private static String commentAbove(String text, String path) {
+        return commentAbove(text, path, 1);
+    }
+
+    private static String commentAbove(String text, String path, int linesAbove) {
         String[] lines = text.split("\\R");
         String[] parts = path.split("\\.");
         int from = 0;
@@ -113,7 +117,7 @@ class CleanerConfigCommentsTest {
                     from = i + 1;
                     found = true;
                     if (p == parts.length - 1) {
-                        String above = lines[i - 1].trim();
+                        String above = lines[i - linesAbove].trim();
                         return above.startsWith("# ") ? above.substring(2) : above;
                     }
                     break;
@@ -168,25 +172,38 @@ class CleanerConfigCommentsTest {
         }
     }
 
-    @Test
-    @DisplayName("an upgrade: a file written with the Chinese comments gets the English ones, its values stay, and a second start leaves it byte for byte")
-    void upgradeSwitchesTheCommentsAndKeepsTheValues() throws IOException {
+    @ParameterizedTest(name = "operator note below generated comment: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("an upgrade switches recognized comments and keeps the operator's note and values")
+    void upgradeSwitchesOnlyRecognizedCommentsAndKeepsTheValues(boolean noteBelowGeneratedComment) throws IOException {
         load("zh");
         String zhFile = read();
-        String edited = zhFile.replaceFirst("(?m)^(\\s*)interval: 300$", "$1interval: 450")
+        String oldIntervalComment = "清理间隔（秒）";
+        String operatorNote = "Operator note: keep this";
+        String intervalComments = noteBelowGeneratedComment
+                ? "\n  # " + oldIntervalComment + "\n  # " + operatorNote
+                : "\n  # " + operatorNote + "\n  # " + oldIntervalComment;
+        int noteLinesAbove = noteBelowGeneratedComment ? 1 : 2;
+        String edited = zhFile.replace("\n  # " + oldIntervalComment + "\n  interval: 300",
+                        intervalComments + "\n  interval: 450")
                 .replaceFirst("(?m)^(\\s*)size: 50$", "$1size: 25")
                 .replace("\n  # " + commentAbove(zhFile, "messages.warn") + "\n  warn: null",
                         "\n  # 清理警告消息 ({TIME}为剩余秒数)\n  warn: '&aWarning: {TIME}'");
-        assertThat(edited).as("the edit applied to the written file").isNotEqualTo(zhFile);
+        assertThat(commentAbove(edited, "item.interval", noteLinesAbove)).isEqualTo(operatorNote);
         Files.write(file().toPath(), edited.getBytes(StandardCharsets.UTF_8));
 
         CleanerConfig first = load("en");
 
         String afterFirst = read();
+        assertThat(commentAbove(afterFirst, "item.interval", noteLinesAbove))
+                .as("the operator's note").isEqualTo(operatorNote);
         for (String path : PATHS) {
-            assertThat(commentAbove(afterFirst, path)).as("comment above " + path)
-                    .isEqualTo(CatalogueText.text("en", commentKey(path)));
+            boolean coveredByOperatorNote = noteBelowGeneratedComment && path.equals("item.interval");
+            String expected = coveredByOperatorNote ? oldIntervalComment : CatalogueText.text("en", commentKey(path));
+            assertThat(commentAbove(afterFirst, path, coveredByOperatorNote ? 2 : 1))
+                    .as("generated comment above " + path).isEqualTo(expected);
         }
+        assertThat(afterFirst).contains("\n  interval: 450\n");
         assertThat(first.getItemCleanInterval()).as("the operator's interval").isEqualTo(450);
         assertThat(first.getCleanBatchSize()).as("the operator's batch size").isEqualTo(25);
         assertThat(first.getWarnMessage()).as("the operator's broadcast override").isEqualTo("&aWarning: {TIME}");

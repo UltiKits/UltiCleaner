@@ -228,6 +228,12 @@ tps:
 
 ## Known limitations / 已知限制
 
+- **Configuration comments:** UltiTools-API 7.1.0 updates generated comments in `config/cleaner.yml`
+  when they sit directly above their keys. If you insert a note between a generated comment and its key,
+  that entry's comment stays in its original language when `fallback-language` changes. Put your note
+  above the generated comment to keep both the note and automatic language updates.
+- **配置注释：** UltiTools-API 7.1.0 只更新 `config/cleaner.yml` 中紧贴配置键上方的生成注释。若在生成注释与键之间
+  插入备注，切换 `fallback-language` 后该条注释仍保留原语言。请把备注写在生成注释上方，这样既保留备注，生成注释也能随语言更新。
 - **RCON replies:** when an RCON command starts a batched cleanup with eligible targets, the client receives
   only the "Started cleaning …" line. Removal finishes on later ticks, after the RCON reply has already been
   collected, so its completion message is not included in that reply. Do not use the RCON reply as proof of

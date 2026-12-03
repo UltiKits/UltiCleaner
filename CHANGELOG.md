@@ -34,6 +34,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   完成或取消消息。没有物品可清理时回复数量 0；没有移除实体时仍不发实体完成消息。在线玩家广播保持不变，
   不会向玩家命令发送者额外再回复一次（UltiKits/UltiCleaner#52）。
 
+### Known Limitations / 已知限制
+
+- UltiTools-API 7.1.0 only updates generated `cleaner.yml` comments immediately above their keys.
+  A note inserted between a generated comment and its key prevents that entry's comment from following
+  `fallback-language`. Place your note above the generated comment to keep both the note and automatic updates.
+- UltiTools-API 7.1.0 只更新 `cleaner.yml` 中紧贴键上方的生成注释。若在注释与键之间插入备注，
+  该条注释不会随 `fallback-language` 更新。将备注写在生成注释上方，即可保留备注且不影响更新。
+
 ## [2.0.0] - 2026-10-21
 
 ### Added
