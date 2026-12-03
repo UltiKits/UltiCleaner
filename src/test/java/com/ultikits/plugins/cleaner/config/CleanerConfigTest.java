@@ -4,7 +4,6 @@ import com.ultikits.plugins.cleaner.i18n.CatalogueText;
 import org.junit.jupiter.api.*;
 
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 @DisplayName("CleanerConfig Tests")
 class CleanerConfigTest {
@@ -266,66 +265,66 @@ class CleanerConfigTest {
         }
 
         @Test
-        @DisplayName("WarnMessage is the shipped default until the module writes it in the server's language; the language file gives its text with {TIME}")
+        @DisplayName("WarnMessage is absent by default; both catalogues supply its template")
         void warnMessage() {
             CleanerConfig config = createRealConfig();
-            assertThat(config.getWarnMessage()).isEqualTo("&c[清理] &f地面物品将在 &e{TIME} &f秒后清理！");
-            assertThat(CatalogueText.text("en", "item_warn")).contains("{TIME}");
-            assertThat(CatalogueText.text("zh", "item_warn")).contains("{TIME}");
+            assertThat(config.getWarnMessage()).isNull();
+            assertThat(CatalogueText.text("en", "cleaner.item.warn")).contains("<time>");
+            assertThat(CatalogueText.text("zh", "cleaner.item.warn")).contains("<time>");
         }
 
         @Test
-        @DisplayName("EntityWarnMessage is the shipped default until the module writes it in the server's language; the language file gives its text with {TIME}")
+        @DisplayName("EntityWarnMessage is absent by default; both catalogues supply its template")
         void entityWarnMessage() {
             CleanerConfig config = createRealConfig();
-            assertThat(config.getEntityWarnMessage()).isEqualTo("&c[清理] &f实体将在 &e{TIME} &f秒后清理！");
-            assertThat(CatalogueText.text("en", "entity_warn")).contains("{TIME}");
-            assertThat(CatalogueText.text("zh", "entity_warn")).contains("{TIME}");
+            assertThat(config.getEntityWarnMessage()).isNull();
+            assertThat(CatalogueText.text("en", "cleaner.entity.warn")).contains("<time>");
+            assertThat(CatalogueText.text("zh", "cleaner.entity.warn")).contains("<time>");
         }
 
         @Test
-        @DisplayName("ItemCleanedMessage is the shipped default until the module writes it in the server's language; the language file gives its text with {COUNT}")
+        @DisplayName("ItemCleanedMessage is absent by default; both catalogues supply its template")
         void itemCleanedMessage() {
             CleanerConfig config = createRealConfig();
-            assertThat(config.getItemCleanedMessage()).isEqualTo("&a[清理] &f已清理 &e{COUNT} &f个地面物品！");
-            assertThat(CatalogueText.text("en", "item_cleaned")).contains("{COUNT}");
-            assertThat(CatalogueText.text("zh", "item_cleaned")).contains("{COUNT}");
+            assertThat(config.getItemCleanedMessage()).isNull();
+            assertThat(CatalogueText.text("en", "cleaner.item.cleaned")).contains("<count>");
+            assertThat(CatalogueText.text("zh", "cleaner.item.cleaned")).contains("<count>");
         }
 
         @Test
-        @DisplayName("EntityCleanedMessage is the shipped default until the module writes it in the server's language; the language file gives its text with {COUNT}")
+        @DisplayName("EntityCleanedMessage is absent by default; both catalogues supply its template")
         void entityCleanedMessage() {
             CleanerConfig config = createRealConfig();
-            assertThat(config.getEntityCleanedMessage()).isEqualTo("&a[清理] &f已清理 &e{COUNT} &f个实体！");
-            assertThat(CatalogueText.text("en", "entity_cleaned")).contains("{COUNT}");
-            assertThat(CatalogueText.text("zh", "entity_cleaned")).contains("{COUNT}");
+            assertThat(config.getEntityCleanedMessage()).isNull();
+            assertThat(CatalogueText.text("en", "cleaner.entity.cleaned")).contains("<count>");
+            assertThat(CatalogueText.text("zh", "cleaner.entity.cleaned")).contains("<count>");
         }
 
         @Test
-        @DisplayName("SmartCleanTriggeredMessage is the shipped default until the module writes it in the server's language; the language file gives its text")
+        @DisplayName("SmartCleanTriggeredMessage is absent by default; both catalogues supply its template")
         void smartCleanTriggeredMessage() {
             CleanerConfig config = createRealConfig();
-            assertThat(config.getSmartCleanTriggeredMessage()).isEqualTo("&e[清理] &f检测到实体数量过多，正在进行智能清理...");
-            assertThat(CatalogueText.text("en", "smart_clean_triggered")).isNotEmpty();
-            assertThat(CatalogueText.text("zh", "smart_clean_triggered")).isNotEmpty();
+            assertThat(config.getSmartCleanTriggeredMessage()).isNull();
+            assertThat(CatalogueText.text("en", "cleaner.smart.clean.triggered")).isNotEmpty();
+            assertThat(CatalogueText.text("zh", "cleaner.smart.clean.triggered")).isNotEmpty();
         }
 
         @Test
-        @DisplayName("CleanProgressMessage is the shipped default until the module writes it in the server's language; the language file gives its text with {CURRENT} and {TOTAL}")
+        @DisplayName("CleanProgressMessage is absent by default; both catalogues supply its template")
         void cleanProgressMessage() {
             CleanerConfig config = createRealConfig();
-            assertThat(config.getCleanProgressMessage()).isEqualTo("&7[清理] &f清理进度: &e{CURRENT}&f/&e{TOTAL}");
-            assertThat(CatalogueText.text("en", "clean_progress")).contains("{CURRENT}", "{TOTAL}");
-            assertThat(CatalogueText.text("zh", "clean_progress")).contains("{CURRENT}", "{TOTAL}");
+            assertThat(config.getCleanProgressMessage()).isNull();
+            assertThat(CatalogueText.text("en", "cleaner.clean.progress")).contains("<current>", "<total>");
+            assertThat(CatalogueText.text("zh", "cleaner.clean.progress")).contains("<current>", "<total>");
         }
 
         @Test
-        @DisplayName("CleanCancelledMessage is the shipped default until the module writes it in the server's language; the language file gives its text")
+        @DisplayName("CleanCancelledMessage is absent by default; both catalogues supply its template")
         void cleanCancelledMessage() {
             CleanerConfig config = createRealConfig();
-            assertThat(config.getCleanCancelledMessage()).isEqualTo("&c[清理] &f清理操作被其他插件取消！");
-            assertThat(CatalogueText.text("en", "clean_cancelled")).isNotEmpty();
-            assertThat(CatalogueText.text("zh", "clean_cancelled")).isNotEmpty();
+            assertThat(config.getCleanCancelledMessage()).isNull();
+            assertThat(CatalogueText.text("en", "cleaner.clean.cancelled")).isNotEmpty();
+            assertThat(CatalogueText.text("zh", "cleaner.clean.cancelled")).isNotEmpty();
         }
     }
 

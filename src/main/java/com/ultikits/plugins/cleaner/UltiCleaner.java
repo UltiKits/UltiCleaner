@@ -1,16 +1,17 @@
 package com.ultikits.plugins.cleaner;
 
-import com.ultikits.plugins.cleaner.config.ConfigTextDefaults;
-import com.ultikits.plugins.cleaner.config.CleanerConfig;
 import com.ultikits.plugins.cleaner.config.RemovedConfigKeys;
 import com.ultikits.plugins.cleaner.service.CleanerService;
 import com.ultikits.plugins.cleaner.service.TpsAwareScheduler;
+import com.ultikits.plugins.cleaner.utils.ConsoleText;
 import com.ultikits.plugins.cleaner.utils.ServerTypeUtil;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.UltiToolsModule;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 
 import java.io.File;
-import java.io.IOException;
 
 /**
  * UltiCleaner - Advanced automatic entity and item cleanup for Minecraft servers.
@@ -32,15 +33,18 @@ public class UltiCleaner extends UltiToolsPlugin {
     /** The one configuration file this module owns, relative to its own config folder. */
     private static final String CONFIG_FILE = "config/cleaner.yml";
 
+    @Autowired
+    private Messages messages;
+
     @Override
     public boolean registerSelf() {
         // Log server type
-        getLogger().info(i18n("log_server_detected").replace("{SERVER}", ServerTypeUtil.getServerSoftware()));
+        getLogger().info(ConsoleText.render(messages, "cleaner.log.server.detected",
+                Arg.string("server", ServerTypeUtil.getServerSoftware())));
 
         // Tell the operator about keys this version no longer reads but which are still in
         // their own file -- deleting a key from CleanerConfig does nothing to files on disk.
         warnAboutRemovedConfigKeys();
-        writeConfigTextInServerLanguage();
 
         // Load configuration caches
         CleanerService cleanerService = getContext().getBean(CleanerService.class);
@@ -54,26 +58,22 @@ public class UltiCleaner extends UltiToolsPlugin {
             tpsScheduler.init();
         }
 
-        getLogger().info(i18n("cleaner_enabled"));
+        getLogger().info(ConsoleText.render(messages, "cleaner.cleaner.enabled"));
         return true;
     }
 
     @Override
     protected void onReload() {
         warnAboutRemovedConfigKeys();
-        writeConfigTextInServerLanguage();
         CleanerService cleanerService = getContext().getBean(CleanerService.class);
         if (cleanerService != null) {
             cleanerService.reload();
         }
-        getLogger().info(i18n("cleaner_reloaded"));
+        getLogger().info(ConsoleText.render(messages, "cleaner.cleaner.reloaded"));
     }
 
     /**
-     * Stops a cleanup batch that is still running when the module is unloaded (for example by
-     * {@code /upm uninstall}); the framework runs this before it unregisters the module's command.
-     * The batch tasks belong to the UltiTools plugin, so nothing else would stop them
-     * (UltiKits/UltiCleaner#26).
+     * Clears cleanup state before the framework finishes retiring this module's tasks.
      */
     @Override
     protected void onUnregister() {
@@ -83,50 +83,12 @@ public class UltiCleaner extends UltiToolsPlugin {
         }
     }
 
-    /**
-     * Writes every broadcast message in {@code config/cleaner.yml} that is still built-in text in the
-     * server's language and saves the file once, so the file holds what the module broadcasts (maintainer
-     * decision 2026-09-25, UltiKits/UltiCleaner#17). The save changes only those message lines: the
-     * framework writes only the settings this method changed, and only where the file still holds the text
-     * it read, so a value it could not read, a key the operator deleted and the operator's own comments stay
-     * as left (UltiKits/UltiTools-Reborn#611). When no message changed, nothing is written.
-     * Runs from {@link #registerSelf()} and from {@link #onReload()}, both after the module's language is
-     * loaded -- never from a configuration change listener, which the framework fires before it reloads
-     * the language. A value already in the current language matches nothing to replace, so a second
-     * start writes nothing.
-     * The text comes from this jar's own catalogue for the server's language, not from {@code i18n} (which
-     * reads the operator's extracted language file first), so every value written is one the next pass
-     * recognises.
-     */
-    private void writeConfigTextInServerLanguage() {
-        CleanerConfig config = getContext().getBean(CleanerConfig.class);
-        if (config == null) {
-            return;
-        }
-        if (!config.materializeText(ConfigTextDefaults.jarLanguage(CleanerConfig.class, getLanguageCode())::getLocalizedText)) {
-            return;
-        }
-        try {
-            config.save();
-        } catch (IOException e) {
-            getLogger().warn(i18n("log_config_default_save_failed")
-                    .replace("{FILE}", CONFIG_FILE)
-                    .replace("{ERROR}", String.valueOf(e.getMessage())));
-        }
-    }
-
     private void warnAboutRemovedConfigKeys() {
-        RemovedConfigKeys.warnAboutLeftovers(operatorConfigFile(), getLogger()::warn, this);
+        RemovedConfigKeys.warnAboutLeftovers(operatorConfigFile(), getLogger()::warn, messages);
     }
 
     /**
      * The operator's own copy of this module's configuration file.
-     * <p>
-     * A seam, package-private on purpose. {@code UltiToolsPlugin#getConfigFile} is {@code protected}
-     * and {@code final}, so a test in this package can neither call it nor stub it, and a mocked
-     * plugin returns {@code null} from it -- which means that without this method the removed-key
-     * check's wiring cannot be asserted at all, only its predicate. Overriding this one method lets
-     * a test point the check at a real file and prove the call actually happens.
      *
      * @return the file {@code config/cleaner.yml} resolves to for this installation
      */

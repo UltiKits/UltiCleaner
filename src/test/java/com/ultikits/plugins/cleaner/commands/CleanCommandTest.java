@@ -1,420 +1,191 @@
 package com.ultikits.plugins.cleaner.commands;
 
-import com.ultikits.plugins.cleaner.UltiCleanerTestHelper;
+import com.ultikits.plugins.cleaner.UltiCleaner;
 import com.ultikits.plugins.cleaner.config.CleanerConfig;
-import com.ultikits.plugins.cleaner.i18n.CleanerSeams;
 import com.ultikits.plugins.cleaner.service.CleanerService;
 import com.ultikits.plugins.cleaner.service.TpsAwareScheduler;
-
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.beans.BeanOverrides;
+import com.ultikits.ultitools.testkit.beans.ConfigureTestBeans;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static com.ultikits.ultitools.text.Arg.string;
+import static com.ultikits.ultitools.text.Arg.text;
+import static org.assertj.core.api.Assertions.assertThat;
 
-@DisplayName("CleanCommand Tests")
+@UltiToolsTest(value = UltiCleaner.class, config = {
+        @ConfigOverride(module = UltiCleaner.class, entity = CleanerConfig.class, key = "tps.low-reduction", value = "35"),
+        @ConfigOverride(module = UltiCleaner.class, entity = CleanerConfig.class, key = "tps.critical-reduction", value = "62")
+})
 class CleanCommandTest {
+    @Autowired private CleanerService cleaner;
+    @Autowired private Messages messages;
+    private CleanerReplies replies;
+    private ServerMock server;
+    private PlayerMock player;
+    private MessageAssertions chat;
 
-    private CleanerService cleanerService;
-    private CleanerConfig config;
-    private TpsAwareScheduler tpsScheduler;
-    private CleanCommand command;
-    private Player player;
-    private CommandSender sender;
+    @ConfigureTestBeans
+    static void replaceCleanerService(BeanOverrides beans) {
+        beans.replace(UltiCleaner.class, CleanerService.class, new CleanerReplies());
+    }
 
     @BeforeEach
-    void setUp() throws Exception {
-        UltiCleanerTestHelper.setUp();
-        cleanerService = mock(CleanerService.class);
-        config = UltiCleanerTestHelper.createDefaultConfig();
-        tpsScheduler = mock(TpsAwareScheduler.class);
-
-        command = CleanerSeams.command(cleanerService, config, UltiCleanerTestHelper.getMockPlugin());
-
-        player = UltiCleanerTestHelper.createMockPlayer("TestPlayer", UUID.randomUUID());
-        sender = mock(CommandSender.class);
-
-        when(cleanerService.getTpsScheduler()).thenReturn(tpsScheduler);
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        UltiCleanerTestHelper.tearDown();
-    }
-
-    // ==================== cleanItems ====================
-
-    @Nested
-    @DisplayName("cleanItems")
-    class CleanItems {
-
-        @Test
-        @DisplayName("Should clean items when not in progress")
-        void cleanItems() {
-            when(cleanerService.isCleaningInProgress()).thenReturn(false);
-            when(cleanerService.forceCleanItems(sender)).thenReturn(100);
-
-            command.cleanItems(sender);
-
-            verify(cleanerService).forceCleanItems(sender);
-            verify(sender).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should show message when cleaning in progress")
-        void cleaningInProgress() {
-            when(cleanerService.isCleaningInProgress()).thenReturn(true);
-
-            command.cleanItems(sender);
-
-            verify(cleanerService, never()).forceCleanItems(sender);
-            verify(sender).sendMessage(anyString());
+    void setUp(ServerMock server) {
+        this.server = server;
+        replies = (CleanerReplies) cleaner;
+        replies.cleaning = false;
+        replies.operation = null;
+        replies.sender = null;
+        replies.tps = null;
+        replies.calls = 0;
+        chat = new MessageAssertions(messages);
+        player = server.addPlayer();
+        player.setOp(true);
+        player.setLocale(Locale.US);
+        while (player.nextComponentMessage() != null) {
+            continue;
         }
     }
 
-    // ==================== cleanEntities ====================
-
-    @Nested
-    @DisplayName("cleanEntities")
-    class CleanEntities {
-
-        @Test
-        @DisplayName("Should clean entities when not in progress")
-        void cleanEntities() {
-            when(cleanerService.isCleaningInProgress()).thenReturn(false);
-            when(cleanerService.forceCleanEntities(sender)).thenReturn(50);
-
-            command.cleanEntities(sender);
-
-            verify(cleanerService).forceCleanEntities(sender);
-            verify(sender).sendMessage(anyString());
+    @ParameterizedTest
+    @ValueSource(strings = {"items", "entities", "all"})
+    void dispatchesEachCleanupWithTheRealSenderAndBlocksWhileBusy(String operation) {
+        run("clean " + operation);
+        assertThat(replies.operation).isEqualTo(operation);
+        assertThat(replies.sender).isSameAs(player);
+        assertThat(replies.calls).isOne();
+        if (operation.equals("all")) {
+            chat.assertMessage(player, messages.key("cleaner.clean.started.all"), string("items", "100"),
+                    string("entities", "50"));
+        } else {
+            chat.assertMessage(player, messages.key("cleaner.clean.started." + operation),
+                    string("count", operation.equals("items") ? "100" : "50"));
         }
-
-        @Test
-        @DisplayName("Should show message when cleaning in progress")
-        void cleaningInProgress() {
-            when(cleanerService.isCleaningInProgress()).thenReturn(true);
-
-            command.cleanEntities(sender);
-
-            verify(cleanerService, never()).forceCleanEntities(sender);
-            verify(sender).sendMessage(anyString());
-        }
+        assertThat(player.nextComponentMessage()).isNull();
+        replies.cleaning = true;
+        run("cleaner " + operation);
+        chat.assertMessage(player, messages.key("cleaner.clean.in.progress"));
+        assertThat(replies.calls).isOne();
+        assertThat(player.nextComponentMessage()).isNull();
     }
 
-    // ==================== cleanAll ====================
-
-    @Nested
-    @DisplayName("cleanAll")
-    class CleanAll {
-
-        @Test
-        @DisplayName("Should clean both items and entities through one combined run, reporting both counts (UltiKits/UltiCleaner#16)")
-        void cleanAll() throws Exception {
-            when(cleanerService.isCleaningInProgress()).thenReturn(false);
-            when(cleanerService.forceCleanAll(sender)).thenReturn(new int[] {100, 50});
-
-            command.cleanAll(sender);
-
-            verify(cleanerService).forceCleanAll(sender);
-            verify(cleanerService, never()).forceCleanItems(sender);
-            verify(cleanerService, never()).forceCleanEntities(sender);
-            org.mockito.ArgumentCaptor<String> line = org.mockito.ArgumentCaptor.forClass(String.class);
-            verify(sender).sendMessage(line.capture());
-            assertThat(line.getValue()).contains("100").contains("50");
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void statisticsIncludeLoadedChunksButNotUnloadableChunks(boolean withTps) {
+        if (withTps) {
+            replies.tps = tps(false, false);
         }
-
-        @Test
-        @DisplayName("Should show message when cleaning in progress")
-        void cleaningInProgress() throws Exception {
-            when(cleanerService.isCleaningInProgress()).thenReturn(true);
-
-            command.cleanAll(sender);
-
-            verify(cleanerService, never()).forceCleanAll(sender);
-            verify(cleanerService, never()).forceCleanItems(sender);
-            verify(cleanerService, never()).forceCleanEntities(sender);
+        run("clean check");
+        chat.assertMessage(player, messages.key("cleaner.stats.title"));
+        chat.assertMessage(player, messages.key("cleaner.stats.items"), string("count", "100"));
+        chat.assertMessage(player, messages.key("cleaner.stats.mobs"), string("count", "50"));
+        chat.assertMessage(player, messages.key("cleaner.stats.total"), string("count", "175"));
+        chat.assertMessage(player, messages.key("cleaner.stats.chunks.loaded"), string("count", "12"));
+        if (withTps) {
+            chat.assertMessage(player, messages.key("cleaner.stats.tps"), text("tps", replies.tps.getTpsStatusText()));
         }
+        assertThat(player.nextComponentMessage()).isNull();
     }
 
-    // ==================== no chunk sub-command ====================
-
-    @Nested
-    @DisplayName("chunk unloading is removed")
-    class ChunkUnloadingRemoved {
-
-        @Test
-        @DisplayName("CleanCommand declares no chunks sub-command (UltiKits/UltiCleaner#23, #20)")
-        void noChunksMapping() {
-            // Positive control: the mappings this command still declares ARE found by this
-            // query, so an empty result for "chunks" means removed, not "the query is blind".
-            assertThat(mappedFormats()).contains("items", "entities", "all", "check", "status");
-            assertThat(mappedFormats()).doesNotContain("chunks");
+    @ParameterizedTest
+    @CsvSource({"false, false, false", "true, false, false", "false, true, false", "false, true, true"})
+    void statusIncludesRealThresholdWarningAndNoExtraLines(boolean busy, boolean low, boolean critical) {
+        replies.cleaning = busy;
+        if (low || critical) {
+            replies.tps = tps(low, critical);
         }
+        run("clean status");
+        chat.assertMessage(player, messages.key("cleaner.status.title"));
+        chat.assertMessage(player, messages.key("cleaner.status.next.item.clean"), string("time", "123"));
+        chat.assertMessage(player, messages.key("cleaner.status.next.entity.clean"), string("time", "456"));
+        chat.assertMessage(player, messages.key(busy ? "cleaner.status.cleaning" : "cleaner.status.idle"));
+        if (replies.tps != null) {
+            chat.assertMessage(player, messages.key("cleaner.status.tps"), text("tps", replies.tps.getTpsStatusText()));
+            chat.assertMessage(player, messages.key(critical ? "cleaner.status.tps.critical" : "cleaner.status.tps.low"),
+                    string("percent", critical ? "62" : "35"));
+        }
+        assertThat(player.nextComponentMessage()).isNull();
+    }
 
-        private java.util.List<String> mappedFormats() {
-            java.util.List<String> formats = new java.util.ArrayList<>();
-            for (java.lang.reflect.Method method : CleanCommand.class.getDeclaredMethods()) {
-                com.ultikits.ultitools.annotations.command.CmdMapping mapping =
-                        method.getAnnotation(com.ultikits.ultitools.annotations.command.CmdMapping.class);
-                if (mapping != null) {
-                    formats.add(mapping.format());
-                }
+    @ParameterizedTest
+    @CsvSource({"clean,en,=== UltiCleaner Help ===", "cleaner help,zh,=== UltiCleaner 帮助 ==="})
+    void localizedHelpHasExactlyFiveSubcommands(String command, String locale, String title) {
+        player.setLocale(Locale.forLanguageTag(locale));
+        run(command);
+        var key = messages.key("cleaner.cmd.help.title");
+        assertThat(PlainTextComponentSerializer.plainText().serialize(messages.render(key, player))).isEqualTo(title);
+        chat.assertMessage(player, key);
+        for (String operation : new String[]{"items", "entities", "all", "check", "status"}) {
+            chat.assertMessage(player, messages.key("cleaner.cmd.help." + operation));
+        }
+        assertThat(player.nextComponentMessage()).isNull();
+    }
+
+    @Test
+    void registeredTreeSuggestsOnlyTheSupportedCommands() {
+        run("clean");
+        assertThat(server.getCommandMap().getCommand("clear")).isNotSameAs(server.getCommandMap().getCommand("clean"));
+        assertThat(server.getCommandMap().tabComplete(player, "clean "))
+                .contains("items", "entities", "all", "check", "status").doesNotContain("chunks");
+        assertThat(server.getCommandMap().tabComplete(player, "clean CH")).containsExactly("check");
+        assertThat(server.getCommandMap().tabComplete(player, "clean items extra")).isEmpty();
+        assertThat(server.getCommandMap().tabComplete(player, "clean chunks")).isEmpty();
+    }
+
+    private TpsAwareScheduler tps(boolean low, boolean critical) {
+        return new TpsAwareScheduler() {
+            @Override public boolean isLowTps() { return low; }
+            @Override public boolean isCriticalTps() { return critical; }
+            @Override public Text getTpsStatusText() {
+                return Text.of(messages.key("cleaner.tps.status.normal"), string("tps", "20.00"));
             }
-            return formats;
-        }
+        };
     }
 
-    // ==================== check ====================
-
-    @Nested
-    @DisplayName("check")
-    class Check {
-
-        @Test
-        @DisplayName("Should display entity statistics")
-        void displayStats() {
-            Map<String, Integer> counts = new HashMap<>();
-            counts.put("items", 100);
-            counts.put("mobs", 50);
-            counts.put("total", 200);
-
-            when(cleanerService.getEntityCounts()).thenReturn(counts);
-            when(cleanerService.getTotalLoadedChunks()).thenReturn(500);
-            when(tpsScheduler.getTpsStatus()).thenReturn("20.0 (Normal)");
-
-            command.check(sender);
-
-            verify(sender, atLeast(5)).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should still print the loaded-chunk statistic, and no unloadable-chunk line (UltiKits/UltiCleaner#23)")
-        void printsLoadedChunksButNotUnloadable() {
-            Map<String, Integer> counts = new HashMap<>();
-            counts.put("items", 100);
-            counts.put("mobs", 50);
-            counts.put("total", 200);
-
-            when(cleanerService.getEntityCounts()).thenReturn(counts);
-            when(cleanerService.getTotalLoadedChunks()).thenReturn(147);
-            when(tpsScheduler.getTpsStatus()).thenReturn("20.0 (Normal)");
-
-            command.check(sender);
-
-            org.mockito.ArgumentCaptor<String> lines = org.mockito.ArgumentCaptor.forClass(String.class);
-            verify(sender, atLeast(5)).sendMessage(lines.capture());
-            assertThat(lines.getAllValues()).anySatisfy(line -> assertThat(line).contains("147"));
-            assertThat(lines.getAllValues()).noneSatisfy(line -> assertThat(line).contains("可卸载"));
-        }
+    private void run(String command) {
+        assertThat(server.dispatchCommand(player, command)).isTrue();
     }
 
-    // ==================== status ====================
+    private static final class CleanerReplies extends CleanerService {
+        private CommandSender sender;
+        private String operation;
+        private int calls;
+        private boolean cleaning;
+        private TpsAwareScheduler tps;
 
-    @Nested
-    @DisplayName("status")
-    class Status {
+        @Override public void init() { }
+        @Override public void shutdown() { }
+        @Override public boolean isCleaningInProgress() { return cleaning; }
+        @Override public int getItemCountdown() { return 123; }
+        @Override public int getEntityCountdown() { return 456; }
+        @Override public int getTotalLoadedChunks() { return 12; }
+        @Override public Map<String, Integer> getEntityCounts() { return Map.of("items", 100, "mobs", 50, "total", 175); }
+        @Override public TpsAwareScheduler getTpsScheduler() { return tps; }
+        @Override public int forceCleanItems(CommandSender target) { record("items", target); return 100; }
+        @Override public int forceCleanEntities(CommandSender target) { record("entities", target); return 50; }
+        @Override public int[] forceCleanAll(CommandSender target) { record("all", target); return new int[]{100, 50}; }
 
-        @Test
-        @DisplayName("Should display status when idle")
-        void displayStatusIdle() {
-            when(cleanerService.getItemCountdown()).thenReturn(300);
-            when(cleanerService.getEntityCountdown()).thenReturn(600);
-            when(cleanerService.isCleaningInProgress()).thenReturn(false);
-            when(tpsScheduler.getTpsStatus()).thenReturn("20.0 (Normal)");
-            when(tpsScheduler.isCriticalTps()).thenReturn(false);
-            when(tpsScheduler.isLowTps()).thenReturn(false);
-
-            command.status(sender);
-
-            verify(sender, atLeast(3)).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should display status when cleaning in progress")
-        void displayStatusCleaning() {
-            when(cleanerService.getItemCountdown()).thenReturn(300);
-            when(cleanerService.getEntityCountdown()).thenReturn(600);
-            when(cleanerService.isCleaningInProgress()).thenReturn(true);
-            when(tpsScheduler.getTpsStatus()).thenReturn("20.0 (Normal)");
-            when(tpsScheduler.isCriticalTps()).thenReturn(false);
-            when(tpsScheduler.isLowTps()).thenReturn(false);
-
-            command.status(sender);
-
-            verify(sender, atLeast(3)).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should show low TPS warning")
-        void lowTpsWarning() {
-            when(cleanerService.getItemCountdown()).thenReturn(300);
-            when(cleanerService.getEntityCountdown()).thenReturn(600);
-            when(cleanerService.isCleaningInProgress()).thenReturn(false);
-            when(tpsScheduler.getTpsStatus()).thenReturn("17.5 (Low)");
-            when(tpsScheduler.isCriticalTps()).thenReturn(false);
-            when(tpsScheduler.isLowTps()).thenReturn(true);
-
-            command.status(sender);
-
-            verify(sender, atLeast(4)).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Low-TPS warning must name the CONFIGURED reduction, not a literal 30% (UltiKits/UltiCleaner#21)")
-        void lowTpsWarningNamesConfiguredReduction() {
-            // Deliberately NOT the shipped default of 30: a test pinned to the default cannot
-            // tell an interpolated value from the hardcoded literal it replaced.
-            when(config.getLowTpsReduction()).thenReturn(60);
-            when(cleanerService.getItemCountdown()).thenReturn(300);
-            when(cleanerService.getEntityCountdown()).thenReturn(600);
-            when(cleanerService.isCleaningInProgress()).thenReturn(false);
-            when(tpsScheduler.getTpsStatus()).thenReturn("17.5 (Low)");
-            when(tpsScheduler.isCriticalTps()).thenReturn(false);
-            when(tpsScheduler.isLowTps()).thenReturn(true);
-
-            command.status(sender);
-
-            org.mockito.ArgumentCaptor<String> lines = org.mockito.ArgumentCaptor.forClass(String.class);
-            verify(sender, atLeast(4)).sendMessage(lines.capture());
-            assertThat(lines.getAllValues()).anySatisfy(line -> assertThat(line).contains("60%"));
-            assertThat(lines.getAllValues()).noneSatisfy(line -> assertThat(line).contains("30%"));
-        }
-
-        @Test
-        @DisplayName("Critical-TPS warning must name the CONFIGURED reduction, not a literal 50% (UltiKits/UltiCleaner#21)")
-        void criticalTpsWarningNamesConfiguredReduction() {
-            // Deliberately NOT the shipped default of 50, for the same reason.
-            when(config.getCriticalTpsReduction()).thenReturn(70);
-            when(cleanerService.getItemCountdown()).thenReturn(300);
-            when(cleanerService.getEntityCountdown()).thenReturn(600);
-            when(cleanerService.isCleaningInProgress()).thenReturn(false);
-            when(tpsScheduler.getTpsStatus()).thenReturn("14.0 (Critical)");
-            when(tpsScheduler.isCriticalTps()).thenReturn(true);
-            when(tpsScheduler.isLowTps()).thenReturn(true);
-
-            command.status(sender);
-
-            org.mockito.ArgumentCaptor<String> lines = org.mockito.ArgumentCaptor.forClass(String.class);
-            verify(sender, atLeast(4)).sendMessage(lines.capture());
-            assertThat(lines.getAllValues()).anySatisfy(line -> assertThat(line).contains("70%"));
-            assertThat(lines.getAllValues()).noneSatisfy(line -> assertThat(line).contains("50%"));
-        }
-
-        @Test
-        @DisplayName("Should show critical TPS warning")
-        void criticalTpsWarning() {
-            when(cleanerService.getItemCountdown()).thenReturn(300);
-            when(cleanerService.getEntityCountdown()).thenReturn(600);
-            when(cleanerService.isCleaningInProgress()).thenReturn(false);
-            when(tpsScheduler.getTpsStatus()).thenReturn("14.0 (Critical)");
-            when(tpsScheduler.isCriticalTps()).thenReturn(true);
-            when(tpsScheduler.isLowTps()).thenReturn(true);
-
-            command.status(sender);
-
-            verify(sender, atLeast(4)).sendMessage(anyString());
-        }
-    }
-
-    // ==================== help ====================
-
-    @Nested
-    @DisplayName("help")
-    class Help {
-
-        @Test
-        @DisplayName("Should display help message without a chunks line (UltiKits/UltiCleaner#23)")
-        void displayHelp() {
-            command.help(sender);
-
-            org.mockito.ArgumentCaptor<String> lines = org.mockito.ArgumentCaptor.forClass(String.class);
-            verify(sender, atLeast(6)).sendMessage(lines.capture());
-            assertThat(lines.getAllValues()).anySatisfy(line -> assertThat(line).contains("/clean items"));
-            assertThat(lines.getAllValues()).noneSatisfy(line -> assertThat(line).contains("/clean chunks"));
-        }
-    }
-
-    // ==================== handleHelp ====================
-
-    @Nested
-    @DisplayName("handleHelp")
-    class HandleHelp {
-
-        @Test
-        @DisplayName("Should call help method")
-        void callsHelp() {
-            command.handleHelp(sender);
-
-            verify(sender, atLeast(6)).sendMessage(anyString());
-        }
-    }
-
-    // ==================== status with null tpsScheduler ====================
-
-    @Nested
-    @DisplayName("Status without TPS Scheduler")
-    class StatusWithoutTpsScheduler {
-
-        @Test
-        @DisplayName("Should display status without TPS info when scheduler is null")
-        void displayStatusNoTps() {
-            when(cleanerService.getItemCountdown()).thenReturn(300);
-            when(cleanerService.getEntityCountdown()).thenReturn(600);
-            when(cleanerService.isCleaningInProgress()).thenReturn(false);
-            when(cleanerService.getTpsScheduler()).thenReturn(null);
-
-            command.status(sender);
-
-            // Should display at least: header + item countdown + entity countdown + clean status
-            verify(sender, atLeast(3)).sendMessage(anyString());
-        }
-    }
-
-    // ==================== check with null tpsScheduler ====================
-
-    @Nested
-    @DisplayName("Check without TPS Scheduler")
-    class CheckWithoutTpsScheduler {
-
-        @Test
-        @DisplayName("Should display check without TPS when scheduler is null")
-        void checkNoTps() {
-            Map<String, Integer> counts = new HashMap<>();
-            counts.put("items", 50);
-            counts.put("mobs", 25);
-            counts.put("total", 100);
-
-            when(cleanerService.getEntityCounts()).thenReturn(counts);
-            when(cleanerService.getTpsScheduler()).thenReturn(null);
-
-            command.check(sender);
-
-            // Should display header + items + mobs + total
-            verify(sender, atLeast(4)).sendMessage(anyString());
-        }
-    }
-
-    // ==================== aliases ====================
-
-    @Nested
-    @DisplayName("aliases (UltiKits/UltiCleaner#30)")
-    class Aliases {
-
-        @Test
-        @DisplayName("/clean answers to clean and cleaner only, never to the vanilla clear command")
-        void noVanillaLabel() {
-            String[] aliases = CleanCommand.class
-                    .getAnnotation(com.ultikits.ultitools.annotations.command.CmdExecutor.class).alias();
-
-            assertThat(aliases).containsExactly("clean", "cleaner");
-            assertThat(aliases).doesNotContain("clear");
+        private void record(String operation, CommandSender sender) {
+            this.operation = operation;
+            this.sender = sender;
+            calls++;
         }
     }
 }

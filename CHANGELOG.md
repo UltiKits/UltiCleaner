@@ -7,6 +7,21 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- UltiCleaner now targets UltiTools-API 7.1.0 and runs on Paper 26.3 with Java 25. Tasks are owned by
+  the module and cancelled when it unloads. Back up before upgrading: UltiTools item data written by
+  7.x is not readable by 6.x; UltiCleaner itself does not store item data.
+- The seven default broadcasts are no longer written in the server's language into `cleaner.yml`,
+  superseding UltiKits/UltiCleaner#17. An omitted value or exact historical English or Chinese default
+  uses the message catalogue instead. With `language: auto`, the same broadcast can reach English
+  and Chinese players in their own languages; console uses `fallback-language`. See `messages/reference/`
+  for defaults, or set your own text in the matching `messages.*` key in `config/cleaner.yml` to pin it
+  for all recipients. Custom values still accept `&` color codes and the old `{…}` arguments.
+- Old `lang/` overrides are not imported. Follow the [mapping table](docs/migration-6x-to-7x.md) to copy
+  customized text into `plugins/UltiTools/pluginConfig/UltiCleaner/messages/<locale>.yml` with MiniMessage
+  syntax, then run `/ul reload UltiCleaner`.
+
 ### Fixed
 
 - Direct server console commands `clean items`, `clean entities` and `clean all` now receive each

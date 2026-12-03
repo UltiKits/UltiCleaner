@@ -1,0 +1,7 @@
+item_warn: "&c[Cleaner] &fGround items will be cleaned in &e{TIME} &fseconds!"
+entity_warn: "&c[Cleaner] &fEntities will be cleaned in &e{TIME} &fseconds!"
+item_cleaned: "&a[Cleaner] &fCleaned &e{COUNT} &fground items!"
+entity_cleaned: "&a[Cleaner] &fCleaned &e{COUNT} &fentities!"
+smart_clean_triggered: "&e[Cleaner] &fDetected too many entities, initiating smart cleanup..."
+clean_progress: "&7[Cleaner] &fCleaning progress: &e{CURRENT}&f/&e{TOTAL}"
+clean_cancelled: "&c[Cleaner] &fCleanup operation was cancelled by another plugin!"

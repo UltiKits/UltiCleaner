@@ -4,10 +4,13 @@ import com.ultikits.plugins.cleaner.UltiCleaner;
 import com.ultikits.plugins.cleaner.i18n.I18nSourceScanner.KeySite;
 import com.ultikits.plugins.cleaner.i18n.I18nSourceScanner.SiteKind;
 import com.ultikits.plugins.cleaner.i18n.I18nSourceScanner.SourceFile;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.command.CmdParam;
 import com.ultikits.ultitools.annotations.command.CmdSuggest;
-import com.ultikits.ultitools.entities.Language;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+import org.yaml.snakeyaml.nodes.Node;
+import org.yaml.snakeyaml.nodes.ScalarNode;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -17,9 +20,7 @@ import org.junit.jupiter.api.Test;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.Reader;
 import java.io.StringReader;
-import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,18 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Language guard 1: every key this module hands to the catalogue exists in every catalogue the
  * framework would load, and every catalogue entry is reachable from the source.
- * <p>
- * A missing key renders as the key itself and logs nothing ({@code Language#getLocalizedText}), so
- * without this test the defect is silent. A catalogue entry no code can produce is the other half
- * of the same class: text that was written to be shown and never is (UltiKits/UltiBackup#15).
- * <p>
- * Fidelity: catalogues are parsed by the framework's own {@link Language} ({@code fromYaml}
- * flattens nested YAML with {@code getKeys(true)} and keeps only string leaves; JSON goes through
- * its Gson constructor), located where {@code UltiToolsPlugin#loadLanguageFromJar} looks (the
- * module's own code source, {@code lang/<code><ext>}), in the framework's own extension order
- * (read from {@code UltiToolsPlugin.LANGUAGE_EXTENSIONS}). Nothing about the loader is copied.
- * <p>
- * Module catalogue tests are maintained separately; shared properties do not imply byte-identical copies.
+ * Checks both shipped YAML catalogues against Java and annotation key sites.
  */
 @DisplayName("Language guard 1: catalogue keys")
 class UltiCleanerLanguageCatalogueTest {
@@ -60,7 +50,7 @@ class UltiCleanerLanguageCatalogueTest {
     /** The module's main class; its code source is where the framework reads the catalogues. */
     private static final Class<?> MAIN_CLASS = UltiCleaner.class;
 
-    /** Language codes every module must ship. Any other code found in {@code lang/} is checked too. */
+    /** Language codes every module must ship. Any other code found in {@code messages/} is checked too. */
     private static final List<String> REQUIRED_CODES = Arrays.asList("en", "zh");
 
     /**
@@ -70,21 +60,16 @@ class UltiCleanerLanguageCatalogueTest {
      * entry: its callers are themselves {@code i18n(} calls and are checked one by one.
      */
     static final List<DynamicSite> DYNAMIC_KEY_SITES = Collections.unmodifiableList(Arrays.<DynamicSite>asList(
-            // UltiBackup's single entry, for shape:
-            // new DynamicSite("src/main/java/com/ultikits/plugins/backup/entity/BackupMetadata.java",
-            //         "getReasonKey()",
-            //         "BackupMetadata#getReasonKey maps the five stored reason codes to their keys and "
-            //                 + "everything else to backup.reason.unknown",
-            //         "backup.reason.manual", "backup.reason.auto", "backup.reason.death",
-            //         "backup.reason.quit", "backup.reason.admin", "backup.reason.unknown")
-            new DynamicSite("src/main/java/com/ultikits/plugins/cleaner/UltiCleaner.java",
-                    "::getLocalizedText",
-                    "UltiCleaner#writeConfigTextInServerLanguage passes the jar catalogue's getLocalizedText "
-                            + "(ConfigTextDefaults#jarLanguage) to CleanerConfig#materializeText, which asks it for exactly the "
-                            + "catalogue key of the seven broadcast messages ("
-                            + "config text written in the server's language, from the module jar's own catalogue)",
-                    "item_warn", "entity_warn", "item_cleaned", "entity_cleaned", "smart_clean_triggered",
-                    "clean_progress", "clean_cancelled")
+            new DynamicSite("src/main/java/com/ultikits/plugins/cleaner/config/BroadcastTemplate.java", "key",
+                    "The message key of each broadcast template", "cleaner.item.warn", "cleaner.entity.warn",
+                    "cleaner.item.cleaned", "cleaner.entity.cleaned", "cleaner.smart.clean.triggered",
+                    "cleaner.clean.progress", "cleaner.clean.cancelled"),
+            new DynamicSite("src/main/java/com/ultikits/plugins/cleaner/config/RemovedConfigKeys.java", "entry.getValue()",
+                    "The removed configuration key's reason", "cleaner.removed.key.reason.prefix",
+                    "cleaner.removed.key.reason.chunk"),
+            new DynamicSite("src/main/java/com/ultikits/plugins/cleaner/service/TpsAwareScheduler.java", "key",
+                    "The three TPS status levels", "cleaner.tps.status.critical", "cleaner.tps.status.low",
+                    "cleaner.tps.status.normal")
     ));
 
     private static List<SourceFile> sources;
@@ -360,6 +345,14 @@ class UltiCleanerLanguageCatalogueTest {
             previous = "?".equals(argument) ? previous : argument;
             found.add("arg" + argument + ":%" + flags.replace("<", "") + m.group("conversion"));
         }
+        Matcher named = Pattern.compile("<([a-z][a-z0-9-]*)>").matcher(text);
+        while (named.find()) {
+            String tag = named.group(1);
+            if (net.kyori.adventure.text.format.NamedTextColor.NAMES.value(tag) == null
+                    && !Set.of("reset", "bold", "italic", "underlined", "strikethrough", "obfuscated").contains(tag)) {
+                found.add(named.group());
+            }
+        }
         Collections.sort(found);
         return found;
     }
@@ -411,7 +404,7 @@ class UltiCleanerLanguageCatalogueTest {
         List<String> problems = new ArrayList<>();
         for (String code : required) {
             if (!byCode.containsKey(code)) {
-                problems.add("lang/" + code + " has no catalogue (looked for " + Arrays.toString(extensions) + ")");
+                problems.add("messages/" + code + " has no catalogue (looked for " + Arrays.toString(extensions) + ")");
             }
         }
         for (Map.Entry<String, List<File>> e : byCode.entrySet()) {
@@ -420,7 +413,7 @@ class UltiCleanerLanguageCatalogueTest {
                 names.add(f.getName());
             }
             if (names.size() > 1) {
-                problems.add("lang/" + e.getKey() + " has " + names + "; the framework loads only "
+                problems.add("messages/" + e.getKey() + " has " + names + "; the framework loads only "
                         + names.get(0) + " and never reads " + names.subList(1, names.size()));
             }
         }
@@ -474,7 +467,7 @@ class UltiCleanerLanguageCatalogueTest {
 
     // ================================================================== catalogue loading
 
-    /** One parsed catalogue: the dictionary the framework's {@link Language} holds for it. */
+    /** One parsed catalogue: the string entries shipped by the module. */
     static final class Catalogue {
         final String code;
         final String fileName;
@@ -502,24 +495,17 @@ class UltiCleanerLanguageCatalogueTest {
         }
     }
 
-    /** {@code lang/} inside the module's code source -- where {@code loadLanguageFromJar} looks. */
+    /** {@code messages/} inside the module's code source. */
     static File catalogueDirectory() throws Exception {
         File location = new File(MAIN_CLASS.getProtectionDomain().getCodeSource().getLocation().toURI());
         assertThat(location).as("module code source (Maven's target/classes)").isDirectory();
-        return new File(location, "lang");
+        return new File(location, "messages");
     }
 
-    /** The framework's own extension order, read from the framework rather than restated. */
-    static String[] languageExtensions() throws Exception {
-        Field f = UltiToolsPlugin.class.getDeclaredField("LANGUAGE_EXTENSIONS");
-        f.setAccessible(true);
-        return ((String[]) f.get(null)).clone();
+    static String[] languageExtensions() {
+        return new String[]{".yml", ".yaml"};
     }
 
-    /**
-     * Resolves each language code the way {@code UltiToolsPlugin#resolveJarLanguage} does: the first
-     * extension, in the framework's order, that exists.
-     */
     static synchronized List<Catalogue> loadModuleCatalogues() throws Exception {
         if (loaded == null) {
             File langDir = catalogueDirectory();
@@ -533,7 +519,7 @@ class UltiCleanerLanguageCatalogueTest {
                 if (files != null) {
                     File f = files.get(0);
                     String ext = f.getName().substring(code.length());
-                    result.add(new Catalogue(code, "lang/" + f.getName(), parse(f.toPath(), ext)));
+                    result.add(new Catalogue(code, "messages/" + f.getName(), parse(f.toPath(), ext)));
                 }
             }
             loaded = Collections.unmodifiableList(result);
@@ -543,38 +529,37 @@ class UltiCleanerLanguageCatalogueTest {
 
     private static List<Catalogue> loaded;
 
-    /** Parses exactly as {@code UltiToolsPlugin#parseLanguageResource} does. */
+    /** Reads the module YAML from its code source. */
     static Map<String, String> parse(Path file, String extension) throws IOException {
         try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             return parse(reader, extension);
         }
     }
 
-    static Map<String, String> parse(BufferedReader reader, String extension) throws IOException {
-        Language language;
-        if (".json".equals(extension)) {
-            StringBuilder joined = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                joined.append(line);
+    static Map<String, String> parse(BufferedReader reader, String extension) {
+        var options = new LoaderOptions();
+        options.setAllowDuplicateKeys(false);
+        var yaml = new Yaml(new SafeConstructor(options) {
+            @Override protected Object constructObject(Node node) {
+                return node instanceof ScalarNode scalar ? constructScalar(scalar) : super.constructObject(node);
             }
-            language = new Language(joined.toString());
-        } else {
-            language = Language.fromYaml((Reader) reader);
+        });
+        var entries = new LinkedHashMap<String, String>();
+        if (yaml.load(reader) instanceof Map<?, ?> root) {
+            flatten(root, "", entries);
         }
-        return dictionaryOf(language);
+        return Collections.unmodifiableMap(entries);
     }
 
-    @SuppressWarnings("unchecked")
-    static Map<String, String> dictionaryOf(Language language) {
-        try {
-            Field f = Language.class.getDeclaredField("dictionary");
-            f.setAccessible(true);
-            return Collections.unmodifiableMap(new LinkedHashMap<>((Map<String, String>) f.get(language)));
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("the framework's Language no longer has a 'dictionary' field; "
-                    + "update this guard to read its entries another way", e);
-        }
+    private static void flatten(Map<?, ?> source, String prefix, Map<String, String> entries) {
+        source.forEach((key, value) -> {
+            var path = prefix + key;
+            if (value instanceof Map<?, ?> nested) {
+                flatten(nested, path + ".", entries);
+            } else if (value instanceof String text && entries.putIfAbsent(path, text) != null) {
+                throw new IllegalArgumentException("Duplicate flattened path " + path);
+            }
+        });
     }
 
     // ================================================================== the guard's own behaviour
@@ -584,7 +569,7 @@ class UltiCleanerLanguageCatalogueTest {
     }
 
     private static Catalogue yaml(String code, String text) throws IOException {
-        return new Catalogue(code, "lang/" + code + ".yml",
+        return new Catalogue(code, "messages/" + code + ".yml",
                 parse(new BufferedReader(new StringReader(text)), ".yml"));
     }
 
@@ -606,17 +591,18 @@ class UltiCleanerLanguageCatalogueTest {
         }
 
         @Test
-        @DisplayName("a non-string YAML node is not a key")
+        @DisplayName("scalars remain text, but a YAML sequence is not a key")
         void nonStringNodeIsNotAKey() throws IOException {
             Catalogue c = yaml("en", "number: 5\nlist:\n  - x\nflag: true\ntext: \"ok\"\n");
-            assertThat(c.entries).containsOnlyKeys("text");
+            assertThat(c.entries).containsExactlyInAnyOrderEntriesOf(Map.of("text", "ok", "number", "5", "flag", "true"));
         }
 
         @Test
-        @DisplayName("JSON goes through the framework's Gson constructor")
-        void jsonIsParsedByTheFramework() throws IOException {
-            Map<String, String> entries = parse(new BufferedReader(new StringReader("{\n\"k\": \"v\"\n}")), ".json");
-            assertThat(entries).containsExactly(org.assertj.core.api.Assertions.entry("k", "v"));
+        void namedMessageParametersMustMatchInNameAndMultiplicity() throws IOException {
+            assertThat(placeholderMismatches(List.of(yaml("en", "progress: '<green><current>/<total>'"),
+                    yaml("zh", "progress: '<yellow><current>/<current>'")))).hasSize(1);
+            assertThat(placeholderMismatches(List.of(yaml("en", "progress: '<green><current>/<total>'"),
+                    yaml("zh", "progress: '<yellow><total>/<current>'")))).isEmpty();
         }
     }
 
@@ -706,7 +692,7 @@ class UltiCleanerLanguageCatalogueTest {
                     Collections.singletonList(source("@ConfigEntry(path = \"a\", comment = \"{comment.key}\") private boolean a;")),
                     Arrays.asList(yaml("en", "comment.key: \"x\"\n"), yaml("zh", "other: \"y\"\n")));
             assertThat(problems).containsExactly(
-                    "key \"comment.key\" (src/main/java/Sample.java:2) is missing from lang/zh.yml");
+                    "key \"comment.key\" (src/main/java/Sample.java:2) is missing from messages/zh.yml");
         }
 
         @Test
@@ -717,7 +703,7 @@ class UltiCleanerLanguageCatalogueTest {
             List<Catalogue> cats = Collections.singletonList(
                     yaml("en", "comment.key: \"x\"\nunused.key: \"y\"\n"));
             assertThat(unreachableCatalogueKeys(files, Collections.<DynamicSite>emptyList(), cats))
-                    .containsExactly("lang/en.yml declares \"unused.key\", which no code can produce");
+                    .containsExactly("messages/en.yml declares \"unused.key\", which no code can produce");
         }
 
         @Test
@@ -727,7 +713,7 @@ class UltiCleanerLanguageCatalogueTest {
                     Collections.singletonList(source("void m() { plugin.i18n(\"only.en\"); }")),
                     Arrays.asList(yaml("en", "only.en: \"x\"\n"), yaml("zh", "other: \"y\"\n")));
             assertThat(problems).containsExactly(
-                    "key \"only.en\" (src/main/java/Sample.java:2) is missing from lang/zh.yml");
+                    "key \"only.en\" (src/main/java/Sample.java:2) is missing from messages/zh.yml");
         }
 
         @Test
@@ -913,7 +899,7 @@ class UltiCleanerLanguageCatalogueTest {
             Catalogue en = yaml("en", "used: \"u\"\ndead: \"d\"\nlisted: \"l\"\n");
             DynamicSite d = new DynamicSite("src/main/java/Sample.java", "k()", "r", "listed");
             assertThat(unreachableCatalogueKeys(files, Collections.singletonList(d), Collections.singletonList(en)))
-                    .containsExactly("lang/en.yml declares \"dead\", which no code can produce");
+                    .containsExactly("messages/en.yml declares \"dead\", which no code can produce");
             DynamicSite stale = new DynamicSite("src/main/java/Other.java", "k()", "r", "listed");
             assertThat(unreachableCatalogueKeys(files, Collections.singletonList(stale),
                     Collections.singletonList(en)))
@@ -933,7 +919,7 @@ class UltiCleanerLanguageCatalogueTest {
         void chineseTextInEnglishIsReported() throws IOException {
             List<String> problems = chineseTextInEnglish(Arrays.asList(
                     yaml("en", "a: \"ok\"\nb: \"\u4e2d\"\n"), yaml("zh", "a: \"\u4e2d\"\n")));
-            assertThat(problems).singleElement().asString().contains("lang/en.yml").contains("\"b\"");
+            assertThat(problems).singleElement().asString().contains("messages/en.yml").contains("\"b\"");
         }
 
         @Test
@@ -1048,15 +1034,15 @@ class UltiCleanerLanguageCatalogueTest {
         @Test
         @DisplayName("two catalogues for one code: the shadowed one is named")
         void shadowedCatalogue() throws Exception {
-            Path dir = Files.createTempDirectory("lang");
+            Path dir = Files.createTempDirectory("messages");
             try {
-                for (String name : new String[]{"en.json", "en.yml", "zh.yml"}) {
+                for (String name : new String[]{"en.yml", "en.yaml", "zh.yml"}) {
                     Files.write(dir.resolve(name), new byte[0]);
                 }
-                assertThat(shadowedOrMissingCatalogues(dir.toFile(), new String[]{".json", ".yml", ".yaml"},
+                assertThat(shadowedOrMissingCatalogues(dir.toFile(), languageExtensions(),
                         REQUIRED_CODES))
-                        .containsExactly("lang/en has [en.json, en.yml]; the framework loads only en.json "
-                                + "and never reads [en.yml]");
+                        .containsExactly("messages/en has [en.yml, en.yaml]; the framework loads only en.yml "
+                                + "and never reads [en.yaml]");
             } finally {
                 for (File f : dir.toFile().listFiles()) {
                     Files.delete(f.toPath());
