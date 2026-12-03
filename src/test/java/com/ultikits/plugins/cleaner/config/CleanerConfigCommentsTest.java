@@ -10,6 +10,8 @@ import com.ultikits.plugins.cleaner.i18n.CatalogueText;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.File;
 import java.io.IOException;
@@ -149,13 +151,32 @@ class CleanerConfigCommentsTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "zh"})
+    void freshInstallExplainsEveryBroadcastOverride(String language) throws IOException {
+        load(language);
+
+        String text = read();
+        String guidance = language.equals("en")
+                ? "Leave the value blank or null to use built-in text (each player's language with language: auto). "
+                        + "Set custom text here to override it for all recipients; supports & color codes and applicable "
+                        + "{…} parameters. Defaults: messages/reference/."
+                : "留空或设为 null 时使用内置文案（language: auto 时按每位玩家的语言显示）。"
+                        + "在此填写自定义文案可覆盖全服，支持 & 色码与适用的 {…} 参数。默认文案见 messages/reference/。";
+        for (String path : PATHS.stream().filter(path -> path.startsWith("messages.")).toList()) {
+            assertThat(commentAbove(text, path)).as("%s comment above %s", language, path).endsWith(guidance);
+        }
+    }
+
     @Test
     @DisplayName("an upgrade: a file written with the Chinese comments gets the English ones, its values stay, and a second start leaves it byte for byte")
     void upgradeSwitchesTheCommentsAndKeepsTheValues() throws IOException {
         load("zh");
         String zhFile = read();
         String edited = zhFile.replaceFirst("(?m)^(\\s*)interval: 300$", "$1interval: 450")
-                .replaceFirst("(?m)^(\\s*)size: 50$", "$1size: 25");
+                .replaceFirst("(?m)^(\\s*)size: 50$", "$1size: 25")
+                .replace("\n  # " + commentAbove(zhFile, "messages.warn") + "\n  warn: null",
+                        "\n  # 清理警告消息 ({TIME}为剩余秒数)\n  warn: '&aWarning: {TIME}'");
         assertThat(edited).as("the edit applied to the written file").isNotEqualTo(zhFile);
         Files.write(file().toPath(), edited.getBytes(StandardCharsets.UTF_8));
 
@@ -168,6 +189,7 @@ class CleanerConfigCommentsTest {
         }
         assertThat(first.getItemCleanInterval()).as("the operator's interval").isEqualTo(450);
         assertThat(first.getCleanBatchSize()).as("the operator's batch size").isEqualTo(25);
+        assertThat(first.getWarnMessage()).as("the operator's broadcast override").isEqualTo("&aWarning: {TIME}");
 
         load("en");
 

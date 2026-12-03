@@ -68,6 +68,8 @@ text in the existing `messages.*` config key; legacy `&` color codes and `{TIME}
 
 ## ⚙️ 配置文件
 
+`messages.*` 的值留空或设为 `null` 时使用内置广播（`language: auto` 时按玩家语言显示）；填写自定义文本则覆盖全服，支持 `&` 色码和对应的 `{…}` 参数，默认文案见模块目录的 `messages/reference/`。
+
 ```yaml
 # ============ 物品清理 ============
 item:
