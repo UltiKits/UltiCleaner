@@ -10,9 +10,12 @@ import org.bukkit.Location;
 import org.bukkit.entity.Zombie;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.ServerMock;
+import org.yaml.snakeyaml.Yaml;
 
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
+import java.util.Map;
+import java.util.Set;
 import java.util.logging.Level;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +28,17 @@ class UltiCleanerTest {
     @Autowired private CleanerService service;
     @Autowired private CleanerConfig config;
     @Autowired private TpsAwareScheduler tps;
+
+    @Test
+    void freshConfigContainsNoWrittenBroadcastText() throws Exception {
+        var yaml = Files.readString(module.operatorConfigFile().toPath());
+        Map<String, Object> root = new Yaml().load(yaml);
+        assertThat(root.get("messages")).isInstanceOf(Map.class);
+        var defaults = (Map<?, ?>) root.get("messages");
+        assertThat(defaults.keySet()).isEqualTo(Set.of("warn", "entity-warn", "item-cleaned",
+                "entity-cleaned", "smart-triggered", "clean-progress", "clean-cancelled"));
+        assertThat(defaults.values()).containsOnlyNulls();
+    }
 
     @Test
     void registrationInitializesRealServicesAndAnnouncesEnable() {

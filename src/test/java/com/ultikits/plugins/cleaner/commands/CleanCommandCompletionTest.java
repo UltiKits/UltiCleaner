@@ -1,5 +1,6 @@
 package com.ultikits.plugins.cleaner.commands;
 
+import com.ultikits.plugins.cleaner.CleanerTestFixture;
 import com.ultikits.plugins.cleaner.UltiCleaner;
 import com.ultikits.plugins.cleaner.config.CleanerConfig;
 import com.ultikits.plugins.cleaner.events.PreEntityCleanEvent;
@@ -24,6 +25,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
@@ -96,6 +98,21 @@ class CleanCommandCompletionTest {
         assertThat(drainConsole()).containsExactlyInAnyOrderElementsOf(expectedCompletion(operation));
         assertThat(service.isCleaningInProgress()).isFalse();
         assertRemoved(operation);
+    }
+
+    @Test
+    void consoleReceivesChineseCompletionWithChineseFallback() {
+        CleanerTestFixture.fallbackLanguage("zh");
+        try {
+            seed();
+            assertThat(server.getOnlinePlayers()).isEmpty();
+            assertThat(server.dispatchCommand(server.getConsoleSender(), "clean items")).isTrue();
+            drainConsole();
+            time.advanceTicks(2);
+            assertThat(drainConsole()).containsExactly("[清理] 已清理 11 个地面物品！");
+        } finally {
+            CleanerTestFixture.fallbackLanguage("en");
+        }
     }
 
     @ParameterizedTest

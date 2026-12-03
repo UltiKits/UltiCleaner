@@ -5,6 +5,9 @@ import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Scheduled;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.time.TestTime;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.mockbukkit.mockbukkit.ServerMock;
 import com.ultikits.plugins.cleaner.config.CleanerConfig;
 import com.ultikits.plugins.cleaner.utils.ServerTypeUtil;
@@ -21,7 +24,13 @@ class TpsAwareSchedulerTest {
 
     @Autowired private TpsAwareScheduler scheduler;
     @Autowired private CleanerConfig config;
+    @Autowired private Messages messages;
     private TestTime time;
+
+    private String renderTpsStatus() {
+        return LegacyComponentSerializer.legacySection().serialize(messages.render(scheduler.getTpsStatusText(),
+                Audience.empty()));
+    }
 
     @BeforeEach
     void setUp(ServerMock server) throws Exception {
@@ -193,13 +202,13 @@ class TpsAwareSchedulerTest {
 
         @Test
         @DisplayName("Should return formatted TPS status")
-        void getTpsStatus() {
+        void formattedTpsStatus() {
             config.setTpsAdaptiveEnabled(true);
             config.setLowTpsThreshold(18.0);
             config.setCriticalTpsThreshold(15.0);
             config.setTpsSampleWindow("1m");
 
-            String status = scheduler.getTpsStatus();
+            String status = renderTpsStatus();
 
             assertThat(status).isNotEmpty();
             assertThat(status).containsAnyOf("§a", "§e", "§c");
@@ -213,7 +222,7 @@ class TpsAwareSchedulerTest {
             config.setLowTpsThreshold(18.0);
             config.setCriticalTpsThreshold(15.0);
 
-            String status = scheduler.getTpsStatus();
+            String status = renderTpsStatus();
 
             assertThat(status).contains("Normal");
             assertThat(status).contains("§a");
@@ -472,7 +481,7 @@ class TpsAwareSchedulerTest {
             config.setLowTpsThreshold(18.0);
             config.setCriticalTpsThreshold(15.0);
 
-            String status = scheduler.getTpsStatus();
+            String status = renderTpsStatus();
             assertThat(status).contains("§c");
             assertThat(status).contains("Critical");
         }
@@ -491,7 +500,7 @@ class TpsAwareSchedulerTest {
             config.setLowTpsThreshold(18.0);
             config.setCriticalTpsThreshold(15.0);
 
-            String status = scheduler.getTpsStatus();
+            String status = renderTpsStatus();
             assertThat(status).contains("§e");
             assertThat(status).contains("Low");
         }

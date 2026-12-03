@@ -10,8 +10,6 @@ import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.text.Text;
-import net.kyori.adventure.audience.Audience;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 import java.util.Locale;
 
@@ -194,15 +192,6 @@ public class TpsAwareScheduler {
         return (int) (originalThreshold * getThresholdMultiplier());
     }
     
-    /**
-     * Get TPS status description.
-     * 
-     * @return status string
-     */
-    public String getTpsStatus() {
-        return LegacyComponentSerializer.legacySection().serialize(messages.render(getTpsStatusText(), Audience.empty()));
-    }
-
     public Text getTpsStatusText() {
         double tps = getCurrentTps();
         String key = tps < config.getCriticalTpsThreshold() ? "cleaner.tps.status.critical"

@@ -2,27 +2,16 @@ package com.ultikits.plugins.cleaner.utils;
 
 import com.ultikits.plugins.cleaner.UltiCleanerTestHelper;
 
-import org.bukkit.Chunk;
-import org.bukkit.World;
 import org.junit.jupiter.api.*;
 
-import java.lang.reflect.Method;
-import java.util.concurrent.CompletableFuture;
-
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 @DisplayName("ServerTypeUtil Tests")
 class ServerTypeUtilTest {
 
-    private World world;
-    private Chunk chunk;
-
     @BeforeEach
     void setUp() throws Exception {
         UltiCleanerTestHelper.setUp();
-        world = UltiCleanerTestHelper.createMockWorld("world");
-        chunk = UltiCleanerTestHelper.createMockChunk(world, 10, 20);
     }
 
     @AfterEach
@@ -150,59 +139,6 @@ class ServerTypeUtilTest {
             double[] tps = ServerTypeUtil.getServerTps();
 
             assertThat(tps).isNull();
-        }
-    }
-
-    // ==================== Chunk Methods ====================
-
-    @Nested
-    @DisplayName("Chunk Methods")
-    class ChunkMethods {
-
-        @Test
-        @DisplayName("getChunkAtAsync should return CompletableFuture")
-        void getChunkAtAsync() {
-            when(world.getChunkAt(anyInt(), anyInt())).thenReturn(chunk);
-
-            CompletableFuture<Chunk> future = ServerTypeUtil.getChunkAtAsync(world, 10, 20);
-
-            assertThat(future).isNotNull();
-            assertThat(future).isCompletedWithValue(chunk);
-        }
-
-        @Test
-        @DisplayName("getChunkAtAsync should fall back to sync on Spigot")
-        void getChunkAtAsyncSpigotFallback() throws Exception {
-            UltiCleanerTestHelper.setStaticField(ServerTypeUtil.class, "isPaper", false);
-            when(world.getChunkAt(5, 10)).thenReturn(chunk);
-
-            CompletableFuture<Chunk> future = ServerTypeUtil.getChunkAtAsync(world, 5, 10);
-
-            assertThat(future).isNotNull();
-            assertThat(future.isDone()).isTrue();
-            assertThat(future.get()).isSameAs(chunk);
-        }
-
-        @Test
-        @DisplayName("getChunkAtAsync on Paper should use the reflective World#getChunkAtAsync method")
-        void getChunkAtAsyncUsesReflectivePaperMethod() throws Exception {
-            UltiCleanerTestHelper.setStaticField(ServerTypeUtil.class, "isPaper", true);
-            // getChunkAtAsyncMethod is null by default, forcing a fresh reflective lookup.
-            UltiCleanerTestHelper.setStaticField(ServerTypeUtil.class, "getChunkAtAsyncMethod", null);
-
-            // paper-api's World interface declares getChunkAtAsync(int, int) as a default
-            // method (unlike spigot-api, where it does not exist at all), so the reflective
-            // lookup now succeeds and the primary path is taken instead of falling through to
-            // sync loading. Stub the mock World's own method directly to prove the reflective
-            // invocation dispatches to it rather than silently swallowing a null return.
-            CompletableFuture<Chunk> paperFuture = CompletableFuture.completedFuture(chunk);
-            when(world.getChunkAtAsync(5, 10)).thenReturn(paperFuture);
-
-            CompletableFuture<Chunk> future = ServerTypeUtil.getChunkAtAsync(world, 5, 10);
-
-            assertThat(future).isSameAs(paperFuture);
-            assertThat(future.isDone()).isTrue();
-            assertThat(future.get()).isSameAs(chunk);
         }
     }
 

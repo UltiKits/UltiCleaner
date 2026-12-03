@@ -558,10 +558,14 @@ public class CleanerService {
                 UUID uuid = uuids.get(currentIndex.getAndIncrement());
                 Entity entity = Bukkit.getEntity(uuid);
                 
-                if (entity != null && !(entity instanceof Player) && scheduler.entity(entity).isCurrentThread()
-                        && entity.isValid()) {
-                    entity.remove();
-                    removedCount.incrementAndGet();
+                if (entity != null && !(entity instanceof Player)) {
+                    if (!scheduler.entity(entity).isCurrentThread()) {
+                        plugin.getLogger().warn(ConsoleText.render(messages, "cleaner.log.entity.cleanup.wrong.thread",
+                                Arg.string("uuid", uuid.toString())));
+                    } else if (entity.isValid()) {
+                        entity.remove();
+                        removedCount.incrementAndGet();
+                    }
                 }
                 processed++;
             }

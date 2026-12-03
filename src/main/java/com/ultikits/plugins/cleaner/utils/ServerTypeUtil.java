@@ -1,11 +1,8 @@
 package com.ultikits.plugins.cleaner.utils;
 
 import java.lang.reflect.Method;
-import java.util.concurrent.CompletableFuture;
 
 import org.bukkit.Bukkit;
-import org.bukkit.Chunk;
-import org.bukkit.World;
 
 /**
  * Utility class for detecting server type and providing compatibility methods.
@@ -20,7 +17,6 @@ public final class ServerTypeUtil {
     private static Boolean isModernPaper = null;
     private static Boolean hasTpsMethod = null;
     private static Method getTpsMethod = null;
-    private static Method getChunkAtAsyncMethod = null;
     
     private ServerTypeUtil() {
         // Utility class
@@ -93,33 +89,6 @@ public final class ServerTypeUtil {
         } catch (Exception e) {
             return null;
         }
-    }
-    
-    /**
-     * Get chunk asynchronously if Paper is available.
-     * Falls back to sync loading on Spigot.
-     * 
-     * @param world the world
-     * @param x chunk X coordinate
-     * @param z chunk Z coordinate
-     * @return CompletableFuture with the chunk
-     */
-    public static CompletableFuture<Chunk> getChunkAtAsync(World world, int x, int z) {
-        if (isPaper()) {
-            try {
-                if (getChunkAtAsyncMethod == null) {
-                    getChunkAtAsyncMethod = World.class.getMethod("getChunkAtAsync", int.class, int.class);
-                }
-                @SuppressWarnings("unchecked")
-                CompletableFuture<Chunk> future = (CompletableFuture<Chunk>) getChunkAtAsyncMethod.invoke(world, x, z);
-                return future;
-            } catch (Exception e) {
-                // Fall through to sync loading
-            }
-        }
-        
-        // Fallback: sync loading wrapped in CompletableFuture
-        return CompletableFuture.completedFuture(world.getChunkAt(x, z));
     }
     
     /**

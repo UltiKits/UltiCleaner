@@ -12,6 +12,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - UltiCleaner now targets UltiTools-API 7.1.0 and runs on Paper 26.3 with Java 25. Tasks are owned by
   the module and cancelled when it unloads. Back up before upgrading: UltiTools item data written by
   7.x is not readable by 6.x; UltiCleaner itself does not store item data.
+- `/upm uninstall UltiCleaner` now takes effect at the next restart. Queuing the uninstall does not
+  interrupt a cleanup batch in progress.
 - The seven default broadcasts are no longer written in the server's language into `cleaner.yml`,
   superseding UltiKits/UltiCleaner#17. An omitted value or exact historical English or Chinese default
   uses the message catalogue instead. With `language: auto`, the same broadcast can reach English

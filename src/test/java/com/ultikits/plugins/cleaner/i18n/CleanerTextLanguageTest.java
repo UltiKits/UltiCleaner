@@ -15,6 +15,8 @@ import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.text.MessageAssertions;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -70,7 +72,8 @@ class CleanerTextLanguageTest {
                     ConsoleText.render(messages, "cleaner.log.tps.monitor.initialized", software),
                     "UltiCleaner 已启用！");
         }
-        assertThat(scheduler.getTpsStatus()).contains("§a", "正常");
+        assertThat(LegacyComponentSerializer.legacySection()
+                .serialize(messages.render(scheduler.getTpsStatusText(), Audience.empty()))).contains("§a", "正常");
         var player = server.addPlayer();
         try {
             player.setOp(true);

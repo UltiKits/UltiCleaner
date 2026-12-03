@@ -73,7 +73,7 @@ public class UltiCleaner extends UltiToolsPlugin {
     }
 
     /**
-     * Clears cleanup state before the framework finishes retiring this module's tasks.
+     * Clears cleanup state after the framework has retired this module's scheduler and cancelled pending batch tasks.
      */
     @Override
     protected void onUnregister() {
