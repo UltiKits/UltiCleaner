@@ -31,8 +31,6 @@
 
 ## 📦 安装
 
-服务器需要 Paper 26.3 和 Java 25。
-
 1. 确保已安装 [UltiTools-API](https://github.com/UltiKits/UltiTools-Reborn) 7.1.0 或更高版本。本模块声明 `api-version: 710`，
    更早的框架会拒绝加载它
 2. 下载最新版本的 UltiCleaner
