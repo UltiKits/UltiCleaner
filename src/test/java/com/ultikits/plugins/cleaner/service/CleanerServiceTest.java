@@ -14,7 +14,6 @@ import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Cow;
@@ -41,6 +40,9 @@ import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import org.mockbukkit.mockbukkit.entity.ZombieMock;
 import org.mockbukkit.mockbukkit.world.WorldMock;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -291,15 +293,19 @@ class CleanerServiceTest {
     }
 
     @Test
+    void readmeShowsTheTestedItemListener() throws IOException {
+        Path root = Path.of(System.getProperty("basedir", "."));
+        String example = Files.readString(root.resolve(
+                "src/test/java/com/ultikits/plugins/cleaner/service/ProtectedWorldListener.java"));
+        String listener = example.substring(example.indexOf("public class")).strip();
+        assertThat(Files.readString(root.resolve("README.md"))).contains(listener);
+    }
+
+    @Test
     void readmeListenerProtectsOnlyTheSelectedWorld() {
         var protectedItem = drop(addWorld("protected_world"), Material.COBBLESTONE);
         var ordinary = drop(world, Material.COBBLESTONE);
-        events.filterItems = event -> {
-            event.getItemUuids().removeIf(uuid -> {
-                Entity entity = Bukkit.getEntity(uuid);
-                return entity != null && "protected_world".equals(entity.getWorld().getName());
-            });
-        };
+        events.filterItems = new ProtectedWorldListener()::onPreItemClean;
 
         service.forceCleanItems();
         assertThat(events.preItems).singleElement().satisfies(event -> {

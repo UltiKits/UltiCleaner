@@ -129,11 +129,11 @@ worlds:
 Item cleanup fires one `PreItemCleanEvent` across all eligible worlds.
 `event.getWorld()` is null and cancelling the event stops the entire batch.
 To protect one world, remove its items from the mutable UUID list in the handler.
+See the [tested listener](src/test/java/com/ultikits/plugins/cleaner/service/ProtectedWorldListener.java) for imports.
 
 ```java
 @EventListener
-public class CleanerListener implements Listener {
-    
+public class ProtectedWorldListener implements Listener {
     @EventHandler
     public void onPreItemClean(PreItemCleanEvent event) {
         event.getItemUuids().removeIf(uuid -> {
@@ -141,7 +141,12 @@ public class CleanerListener implements Listener {
             return entity != null && "protected_world".equals(entity.getWorld().getName());
         });
     }
-    
+}
+```
+
+```java
+@EventListener
+public class CompletionListener implements Listener {
     @EventHandler
     public void onCleanComplete(CleanCompleteEvent event) {
         // 记录清理统计
