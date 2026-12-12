@@ -225,6 +225,29 @@ class CleanerServiceTest {
     }
 
     @Test
+    void protectsWolvesNamedLeashedOrTamedBetweenBatches() {
+        config.setEntityTypes(List.of("WOLF"));
+        service.reload();
+        var holder = world.spawn(location(world), Cow.class);
+        var wolves = new ArrayList<Wolf>();
+        for (int i = 0; i < 13; i++) {
+            wolves.add(world.spawn(location(world), Wolf.class));
+        }
+        assertThat(service.forceCleanEntities()).isEqualTo(13);
+        time.advanceTicks(1);
+        var waiting = wolves.stream().filter(Entity::isValid).toList();
+        assertThat(waiting).hasSize(3);
+        waiting.get(0).customName(Component.text("keeper"));
+        assertThat(waiting.get(1).setLeashHolder(holder)).isTrue();
+        waiting.get(2).setTamed(true);
+
+        events.expect(1);
+        time.advanceTicksAndAwait(2, events.done, Duration.ofSeconds(3));
+        assertThat(waiting).allMatch(Entity::isValid);
+        assertEvent(events.completed.getFirst(), 10, MANUAL);
+    }
+
+    @Test
     void invalidMaterialsWarnAndAreNotAddedToWhitelist() {
         try (var log = new CleanerTestFixture()) {
             config.setItemWhitelist(List.of("alien_gold", "diamond"));
