@@ -93,6 +93,7 @@ entity:
   whitelist-named: true            # 不清理有名称的实体
   whitelist-leashed: true          # 不清理被拴住的实体
   whitelist-tamed: true            # 不清理被驯服的实体
+  whitelist-persistent: true       # Protect mobs with getRemoveWhenFarAway() == false. Other vanilla despawn exemptions may still allow cleanup.
 
 # ============ 智能清理 ============
 smart:
@@ -125,26 +126,27 @@ worlds:
 
 ### 监听清理事件
 
+Item cleanup fires one `PreItemCleanEvent` across all eligible worlds.
+`event.getWorld()` is null and cancelling the event stops the entire batch.
+To protect one world, remove its items from the mutable UUID list in the handler.
+See the [tested listener](src/test/java/com/ultikits/plugins/cleaner/service/ProtectedWorldListener.java) for imports.
+
 ```java
 @EventListener
-public class CleanerListener implements Listener {
-    
+public class ProtectedWorldListener implements Listener {
     @EventHandler
     public void onPreItemClean(PreItemCleanEvent event) {
-        // 取消特定世界的清理
-        if (event.getWorld() != null && 
-            event.getWorld().getName().equals("protected_world")) {
-            event.setCancelled(true);
-            return;
-        }
-        
-        // 从清理列表中移除特定物品
         event.getItemUuids().removeIf(uuid -> {
             Entity entity = Bukkit.getEntity(uuid);
-            return entity != null && isProtectedItem(entity);
+            return entity != null && "protected_world".equals(entity.getWorld().getName());
         });
     }
-    
+}
+```
+
+```java
+@EventListener
+public class CompletionListener implements Listener {
     @EventHandler
     public void onCleanComplete(CleanCompleteEvent event) {
         // 记录清理统计

@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("cleaner.yml writes its comments in the server's language (#33)")
 class CleanerConfigCommentsTest {
 
-    /** The 33 settings' paths, in declaration order; the comment's catalogue key is derived from the path. */
+    /** The 34 settings' paths, in declaration order; the comment's catalogue key is derived from the path. */
     private static final List<String> PATHS = Arrays.asList(
             "item.enabled",
             "item.interval",
@@ -41,6 +41,7 @@ class CleanerConfigCommentsTest {
             "entity.whitelist-named",
             "entity.whitelist-leashed",
             "entity.whitelist-tamed",
+            "entity.whitelist-persistent",
             "worlds.blacklist",
             "smart.enabled",
             "smart.item-threshold",
@@ -131,7 +132,7 @@ class CleanerConfigCommentsTest {
     }
 
     @Test
-    @DisplayName("a fresh install under fallback-language: en writes the English comment above every one of the 33 keys")
+    @DisplayName("a fresh install under fallback-language: en writes the English comment above every one of the 34 keys")
     void freshInstallWritesEnglishComments() throws IOException {
         load("en");
 
@@ -144,7 +145,7 @@ class CleanerConfigCommentsTest {
     }
 
     @Test
-    @DisplayName("a fresh install under fallback-language: zh writes the Chinese comment above every one of the 33 keys")
+    @DisplayName("a fresh install under fallback-language: zh writes the Chinese comment above every one of the 34 keys")
     void freshInstallWritesChineseComments() throws IOException {
         load("zh");
 

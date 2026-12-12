@@ -56,6 +56,7 @@ class UltiCleanerTest {
     void unregisterCancelsAQueuedBatchBeforeItRemovesEntities(ServerMock server) {
         var world = server.addSimpleWorld("unregister");
         var zombie = world.spawn(new Location(world, 0, 64, 0), Zombie.class);
+        config.setEntityWhitelistPersistent(false); // MockBukkit does not implement getRemoveWhenFarAway.
         try {
             assertThat(service.forceCleanEntities()).isOne();
             assertThat(service.isEntityCleaningInProgress()).isTrue();
@@ -65,6 +66,7 @@ class UltiCleanerTest {
             assertThat(service.isCleaningInProgress()).isFalse();
         } finally {
             zombie.remove();
+            config.setEntityWhitelistPersistent(true);
             server.unloadWorld(world, false);
             service.init();
         }

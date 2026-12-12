@@ -37,8 +37,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.ItemMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
+import org.mockbukkit.mockbukkit.entity.ZombieMock;
 import org.mockbukkit.mockbukkit.world.WorldMock;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -82,6 +86,7 @@ class CleanerServiceTest {
         chat = new MessageAssertions(messages);
         defaults = new CleanerConfig();
         config.setCleanBatchSize(10);
+        config.setEntityWhitelistPersistent(false); // MockBukkit does not implement getRemoveWhenFarAway.
         config.setItemIgnoreRecentSeconds(0);
         setField("lastSmartCleanTime", 0L);
         setField("shutDown", false);
@@ -112,6 +117,7 @@ class CleanerServiceTest {
         config.setEntityWhitelistNamed(defaults.isEntityWhitelistNamed());
         config.setEntityWhitelistLeashed(defaults.isEntityWhitelistLeashed());
         config.setEntityWhitelistTamed(defaults.isEntityWhitelistTamed());
+        config.setEntityWhitelistPersistent(defaults.isEntityWhitelistPersistent());
         config.setShowCleanProgress(defaults.isShowCleanProgress());
         config.setSmartCleanEnabled(defaults.isSmartCleanEnabled());
         config.setItemMaxThreshold(defaults.getItemMaxThreshold());
@@ -222,6 +228,96 @@ class CleanerServiceTest {
         assertThat(List.of(zombie, skeleton, untamed)).noneMatch(Entity::isValid);
         assertThat(List.of(named, leashed, tamed)).allSatisfy(entity -> assertThat(entity.isValid()).isEqualTo(exempt));
         assertThat(List.of(blocked, leashHolder)).allMatch(Entity::isValid);
+    }
+
+    @Test
+    void preservesPersistentZombiesAtCollectionAndRemoval() {
+        assertThat(defaults.isEntityWhitelistPersistent()).isTrue();
+        config.setEntityWhitelistPersistent(true);
+        var persistent = zombie(false);
+        var queued = zombie(true);
+        var ordinary = zombie(true);
+        assertThat(service.forceCleanEntities()).isEqualTo(2);
+        assertThat(events.preEntities.getFirst().getEntityUuids())
+                .containsExactlyInAnyOrder(queued.getUniqueId(), ordinary.getUniqueId());
+        queued.setRemoveWhenFarAway(false);
+        events.expect(1);
+        time.advanceTicksAndAwait(2, events.done, Duration.ofSeconds(3));
+        assertThat(persistent.isValid()).isTrue();
+        assertThat(queued.isValid()).isTrue();
+        assertThat(ordinary.isValid()).isFalse();
+        assertEvent(events.completed.getFirst(), 1, MANUAL);
+
+        config.setEntityWhitelistPersistent(false);
+        assertThat(service.forceCleanEntities()).isEqualTo(2);
+        time.advanceTicks(2);
+        assertThat(persistent.isValid()).isFalse();
+        assertThat(queued.isValid()).isFalse();
+    }
+
+    // MockBukkit leaves both despawn methods unimplemented.
+    private Zombie zombie(boolean despawns) {
+        var zombie = new ZombieMock(server, UUID.randomUUID()) {
+            private boolean removeWhenFarAway;
+
+            @Override public boolean getRemoveWhenFarAway() { return removeWhenFarAway; }
+            @Override public void setRemoveWhenFarAway(boolean value) { removeWhenFarAway = value; }
+        };
+        zombie.setLocation(location(world));
+        zombie.setRemoveWhenFarAway(despawns);
+        server.registerEntity(zombie);
+        return zombie;
+    }
+
+    @Test
+    void protectsWolvesNamedLeashedOrTamedBetweenBatches() {
+        config.setEntityTypes(List.of("WOLF"));
+        service.reload();
+        var holder = world.spawn(location(world), Cow.class);
+        var wolves = new ArrayList<Wolf>();
+        for (int i = 0; i < 13; i++) {
+            wolves.add(world.spawn(location(world), Wolf.class));
+        }
+        assertThat(service.forceCleanEntities()).isEqualTo(13);
+        time.advanceTicks(1);
+        var waiting = wolves.stream().filter(Entity::isValid).toList();
+        assertThat(waiting).hasSize(3);
+        waiting.get(0).customName(Component.text("keeper"));
+        assertThat(waiting.get(1).setLeashHolder(holder)).isTrue();
+        waiting.get(2).setTamed(true);
+
+        events.expect(1);
+        time.advanceTicksAndAwait(2, events.done, Duration.ofSeconds(3));
+        assertThat(waiting).allMatch(Entity::isValid);
+        assertEvent(events.completed.getFirst(), 10, MANUAL);
+    }
+
+    @Test
+    void readmeShowsTheTestedItemListener() throws IOException {
+        Path root = Path.of(System.getProperty("basedir", "."));
+        String example = Files.readString(root.resolve(
+                "src/test/java/com/ultikits/plugins/cleaner/service/ProtectedWorldListener.java"));
+        String listener = example.substring(example.indexOf("public class")).strip();
+        assertThat(Files.readString(root.resolve("README.md"))).contains(listener);
+    }
+
+    @Test
+    void readmeListenerProtectsOnlyTheSelectedWorld() {
+        var protectedItem = drop(addWorld("protected_world"), Material.COBBLESTONE);
+        var ordinary = drop(world, Material.COBBLESTONE);
+        events.filterItems = new ProtectedWorldListener()::onPreItemClean;
+
+        service.forceCleanItems();
+        assertThat(events.preItems).singleElement().satisfies(event -> {
+            assertThat(event.getWorld()).isNull();
+            assertThat(event.isCancelled()).isFalse();
+            assertThat(event.getItemUuids()).containsExactly(ordinary.getUniqueId());
+        });
+        events.expect(1);
+        time.advanceTicksAndAwait(2, events.done, Duration.ofSeconds(3));
+        assertThat(protectedItem.isValid()).isTrue();
+        assertThat(ordinary.isValid()).isFalse();
+        assertEvent(events.completed.getFirst(), 1, MANUAL);
     }
 
     @Test
@@ -587,6 +683,7 @@ class CleanerServiceTest {
         private final List<PreEntityCleanEvent> preEntities = new ArrayList<>();
         private final List<CleanCompleteEvent> completed = new CopyOnWriteArrayList<>();
         private final List<Thread> workerThreads = new CopyOnWriteArrayList<>();
+        private java.util.function.Consumer<PreItemCleanEvent> filterItems = event -> { };
         private boolean cancelItems;
         private boolean cancelEntities;
         private boolean clearEntities;
@@ -600,6 +697,7 @@ class CleanerServiceTest {
 
         @EventHandler public void onItems(PreItemCleanEvent event) {
             preItems.add(event);
+            filterItems.accept(event);
             if (cancelItems) {
                 event.setCancelled(true);
             }

@@ -31,6 +31,7 @@ import java.util.*;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 
 /**
  * Service for managing entity and item cleanup.
@@ -338,7 +339,7 @@ public class CleanerService {
         
         // Batch remove
         itemCleaningInProgress = true;
-        removeEntitiesInBatches(finalItems, config.getCleanBatchSize(), count -> {
+        removeEntitiesInBatches(finalItems, config.getCleanBatchSize(), item -> true, count -> {
             itemCleaningInProgress = false;
             long duration = System.currentTimeMillis() - startTime;
             broadcastItemCleaned(count, sender);
@@ -398,7 +399,7 @@ public class CleanerService {
         
         // Batch remove
         entityCleaningInProgress = true;
-        removeEntitiesInBatches(finalEntities, config.getCleanBatchSize(), count -> {
+        removeEntitiesInBatches(finalEntities, config.getCleanBatchSize(), this::isEntityEligible, count -> {
             entityCleaningInProgress = false;
             long duration = System.currentTimeMillis() - startTime;
             broadcastEntityCleaned(count, sender);
@@ -495,33 +496,9 @@ public class CleanerService {
             }
             
             for (Entity entity : world.getEntities()) {
-                if (!entityTypesCache.contains(entity.getType())) {
+                if (!isEntityEligible(entity)) {
                     continue;
                 }
-                
-                // Check if named
-                if (config.isEntityWhitelistNamed() && entity.getCustomName() != null) {
-                    continue;
-                }
-                
-                // Check if living entity specific conditions
-                if (entity instanceof LivingEntity) {
-                    LivingEntity living = (LivingEntity) entity;
-                    
-                    // Check if leashed
-                    if (config.isEntityWhitelistLeashed() && living.isLeashed()) {
-                        continue;
-                    }
-                    
-                    // Check if tamed
-                    if (config.isEntityWhitelistTamed() && entity instanceof Tameable) {
-                        Tameable tameable = (Tameable) entity;
-                        if (tameable.isTamed()) {
-                            continue;
-                        }
-                    }
-                }
-                
                 entities.add(entity.getUniqueId());
                 typeCounts.merge(entity.getType(), 1, Integer::sum);
             }
@@ -530,13 +507,34 @@ public class CleanerService {
         return entities;
     }
     
+    private boolean isEntityEligible(Entity entity) {
+        if (!entityTypesCache.contains(entity.getType())
+                || worldBlacklistCache.contains(entity.getWorld().getName())
+                || (config.isEntityWhitelistNamed() && entity.getCustomName() != null)) {
+            return false;
+        }
+        if (entity instanceof LivingEntity living) {
+            if (config.isEntityWhitelistPersistent() && !living.getRemoveWhenFarAway()) {
+                return false;
+            }
+            if (config.isEntityWhitelistLeashed() && living.isLeashed()) {
+                return false;
+            }
+            if (config.isEntityWhitelistTamed() && living instanceof Tameable tameable && tameable.isTamed()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /**
      * Remove entities in batches to avoid lag spikes.
      * <p>
      * Holds no in-progress state of its own: the caller owns its batch kind's flag and clears it in
      * {@code onComplete}, which runs once the last batch tick has finished.
      */
-    private void removeEntitiesInBatches(List<UUID> uuids, int batchSize, java.util.function.Consumer<Integer> onComplete) {
+    private void removeEntitiesInBatches(List<UUID> uuids, int batchSize, Predicate<Entity> eligible,
+                                         java.util.function.Consumer<Integer> onComplete) {
         if (uuids.isEmpty()) {
             onComplete.accept(0);
             return;
@@ -562,7 +560,7 @@ public class CleanerService {
                     if (!scheduler.entity(entity).isCurrentThread()) {
                         plugin.getLogger().warn(ConsoleText.render(messages, "cleaner.log.entity.cleanup.wrong.thread",
                                 Arg.string("uuid", uuid.toString())));
-                    } else if (entity.isValid()) {
+                    } else if (entity.isValid() && eligible.test(entity)) {
                         entity.remove();
                         removedCount.incrementAndGet();
                     }
