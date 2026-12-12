@@ -424,7 +424,7 @@ public class CleanerService {
     /**
      * Fire the {@code ALL} event of {@code /clean all}. Called by whichever half finishes last: from the
      * asynchronous task that has just dispatched that half's own event, where it is dispatched
-     * directly, so it follows both component events (separately submitted asynchronous tasks may run in
+     * directly, so it follows any component events (separately submitted asynchronous tasks may run in
      * any order); or, for a half that fired no event (nothing to clean, or cancelled), from the main
      * thread, where the asynchronous event has to be handed to the scheduler.
      */
@@ -694,11 +694,12 @@ public class CleanerService {
     /**
      * Force an immediate item cleanup and entity cleanup together ({@code /clean all}).
      * <p>
-     * Each half fires its own {@code ITEMS} or {@code ENTITIES} {@link CleanCompleteEvent} exactly as
-     * {@link #forceCleanItems()} and {@link #forceCleanEntities()} do. Once both halves have finished --
-     * removed their last entity, found nothing to clean, or been cancelled by a pre-clean listener --
-     * one further event of type {@link CleanCompleteEvent.CleanType#ALL} is fired with the combined
-     * removed count, the time since this call, and trigger {@code MANUAL} (UltiKits/UltiCleaner#16).
+     * Each half that runs a cleanup batch fires its own {@code ITEMS} or {@code ENTITIES}
+     * {@link CleanCompleteEvent} when the batch finishes. A half that is cancelled or has an empty
+     * target list after listeners run contributes zero and skips its own event. After both halves
+     * finish and any component events have fired, one {@link CleanCompleteEvent.CleanType#ALL} event
+     * fires with the total number removed, the time since this call, and trigger {@code MANUAL}
+     * (UltiKits/UltiCleaner#16).
      *
      * @return the numbers of items and of entities collected for cleaning, in that order
      *         (actual removal is batched over the following ticks)
