@@ -30,8 +30,9 @@ public class CleanCompleteEvent extends Event {
         /** An entity cleanup finished: scheduled, smart, {@code /clean entities}, or the entity half of {@code /clean all}. */
         ENTITIES,
         /**
-         * {@code /clean all} finished: fired once, after both its halves have finished (each half also
-         * fires its own {@link #ITEMS} or {@link #ENTITIES} event first), with the combined count.
+         * Fired once per accepted {@code /clean all}, with the total number removed, after both halves
+         * finish and any {@link #ITEMS} or {@link #ENTITIES} events have fired. A half that is cancelled
+         * or has an empty target list after listeners run contributes zero and skips its own event.
          */
         ALL
     }

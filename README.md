@@ -167,13 +167,16 @@ public class CompletionListener implements Listener {
 | `CleanCompleteEvent` | 清理完成后 | ❌ |
 
 > **Note** `CleanCompleteEvent.CleanType` has three constants: `ITEMS`, `ENTITIES` and `ALL`. `ALL` is fired
-> once per `/clean all`, after both halves have finished (each half first fires its own `ITEMS` or `ENTITIES`
-> event), with the combined count. The former `CHUNKS` constant was removed with the chunk-unload feature
+> once per accepted `/clean all` after both halves finish, with the total number removed. A half fires its
+> own `ITEMS` or `ENTITIES` event before `ALL` only if it runs a cleanup batch. If a listener cancels that
+> half or its target list is empty after listeners run, that half contributes zero to the total.
+> The former `CHUNKS` constant was removed with the chunk-unload feature
 > (`UltiKits/UltiCleaner#16`, `UltiKits/UltiCleaner#27`).
 >
-> **注意** `CleanCompleteEvent.CleanType` 共三个常量：`ITEMS`、`ENTITIES`、`ALL`。`ALL` 在每次 `/clean all`
-> 的两半都完成后触发一次（两半各自先触发自己的 `ITEMS` 或 `ENTITIES` 事件），计数为两者之和。原来的 `CHUNKS`
-> 常量已随区块卸载功能一并删除（`UltiKits/UltiCleaner#16`、`UltiKits/UltiCleaner#27`）。
+> **注意** `CleanCompleteEvent.CleanType` 共三个常量：`ITEMS`、`ENTITIES`、`ALL`。每次接受执行的 `/clean all`
+> 都会在两部分结束后触发一次 `ALL`，计数为移除总数。只有实际执行了清理批次的部分，才会在 `ALL` 之前触发自己的
+> `ITEMS` 或 `ENTITIES` 事件。如果监听器取消了该部分，或监听器处理后该部分的目标列表为空，该部分的移除数计为零。
+> 原来的 `CHUNKS` 常量已随区块卸载功能一并删除（`UltiKits/UltiCleaner#16`、`UltiKits/UltiCleaner#27`）。
 
 ## 🆚 与旧版对比
 

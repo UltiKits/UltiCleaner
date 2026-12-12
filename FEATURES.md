@@ -103,10 +103,11 @@ own stated reason above) — each is instead documented in prose within the `## 
 row of the method that fires it, Source-cited as `TriggeringMethod (fires EventClassName)`.
 
 **`CleanCompleteEvent.CleanType` has three constants, and every one is fired** (`UltiKits/UltiCleaner#16`).
-`ITEMS` and `ENTITIES` are fired when an item or an entity cleanup finishes, whatever started it.
-`ALL` is fired once per `/clean all`, after both of its halves have finished (each half has already
-fired its own `ITEMS` or `ENTITIES` event), with the combined count and trigger `MANUAL` — also when a
-listener cancelled one half or a half found nothing to clean. The former `CHUNKS` constant was removed:
+`ITEMS` and `ENTITIES` are fired when the corresponding cleanup batch finishes, whatever started it.
+A cancelled cleanup or one whose target list is empty after listeners run ends with zero removals
+and skips its own completion event. `ALL` fires once per accepted `/clean all` after both halves
+finish and any `ITEMS` or `ENTITIES` events have fired. It carries the total number removed and
+trigger `MANUAL`, even if both halves were skipped. The former `CHUNKS` constant was removed:
 the chunk-unload feature that was its only conceivable producer was removed from this module
 (`UltiKits/UltiCleaner#27`), so a listener's `CHUNKS` arm could never run.
 
