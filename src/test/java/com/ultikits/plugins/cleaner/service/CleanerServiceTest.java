@@ -14,6 +14,7 @@ import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Cow;
@@ -287,6 +288,30 @@ class CleanerServiceTest {
         time.advanceTicksAndAwait(2, events.done, Duration.ofSeconds(3));
         assertThat(waiting).allMatch(Entity::isValid);
         assertEvent(events.completed.getFirst(), 10, MANUAL);
+    }
+
+    @Test
+    void readmeListenerProtectsOnlyTheSelectedWorld() {
+        var protectedItem = drop(addWorld("protected_world"), Material.COBBLESTONE);
+        var ordinary = drop(world, Material.COBBLESTONE);
+        events.filterItems = event -> {
+            event.getItemUuids().removeIf(uuid -> {
+                Entity entity = Bukkit.getEntity(uuid);
+                return entity != null && "protected_world".equals(entity.getWorld().getName());
+            });
+        };
+
+        service.forceCleanItems();
+        assertThat(events.preItems).singleElement().satisfies(event -> {
+            assertThat(event.getWorld()).isNull();
+            assertThat(event.isCancelled()).isFalse();
+            assertThat(event.getItemUuids()).containsExactly(ordinary.getUniqueId());
+        });
+        events.expect(1);
+        time.advanceTicksAndAwait(2, events.done, Duration.ofSeconds(3));
+        assertThat(protectedItem.isValid()).isTrue();
+        assertThat(ordinary.isValid()).isFalse();
+        assertEvent(events.completed.getFirst(), 1, MANUAL);
     }
 
     @Test
@@ -652,6 +677,7 @@ class CleanerServiceTest {
         private final List<PreEntityCleanEvent> preEntities = new ArrayList<>();
         private final List<CleanCompleteEvent> completed = new CopyOnWriteArrayList<>();
         private final List<Thread> workerThreads = new CopyOnWriteArrayList<>();
+        private java.util.function.Consumer<PreItemCleanEvent> filterItems = event -> { };
         private boolean cancelItems;
         private boolean cancelEntities;
         private boolean clearEntities;
@@ -665,6 +691,7 @@ class CleanerServiceTest {
 
         @EventHandler public void onItems(PreItemCleanEvent event) {
             preItems.add(event);
+            filterItems.accept(event);
             if (cancelItems) {
                 event.setCancelled(true);
             }

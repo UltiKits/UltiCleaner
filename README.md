@@ -126,23 +126,19 @@ worlds:
 
 ### 监听清理事件
 
+Item cleanup fires one `PreItemCleanEvent` across all eligible worlds.
+`event.getWorld()` is null and cancelling the event stops the entire batch.
+To protect one world, remove its items from the mutable UUID list in the handler.
+
 ```java
 @EventListener
 public class CleanerListener implements Listener {
     
     @EventHandler
     public void onPreItemClean(PreItemCleanEvent event) {
-        // 取消特定世界的清理
-        if (event.getWorld() != null && 
-            event.getWorld().getName().equals("protected_world")) {
-            event.setCancelled(true);
-            return;
-        }
-        
-        // 从清理列表中移除特定物品
         event.getItemUuids().removeIf(uuid -> {
             Entity entity = Bukkit.getEntity(uuid);
-            return entity != null && isProtectedItem(entity);
+            return entity != null && "protected_world".equals(entity.getWorld().getName());
         });
     }
     
