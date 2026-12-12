@@ -302,6 +302,28 @@ class CleanerServiceTest {
     }
 
     @Test
+    void sparesQueuedItemMovedToBlacklistedWorldBetweenTicks() {
+        var protectedWorld = addWorld("protected");
+        config.setWorldBlacklist(List.of("protected"));
+        service.reload();
+        for (int i = 0; i < 11; i++) {
+            drop(world, Material.COBBLESTONE);
+        }
+
+        assertThat(service.forceCleanItems()).isEqualTo(11);
+        var lastId = events.preItems.getFirst().getItemUuids().getLast();
+        time.advanceTicks(1);
+        var item = server.getEntity(lastId);
+        assertThat(item.teleport(location(protectedWorld))).isTrue();
+        assertThat(server.getEntity(lastId).getWorld()).isEqualTo(protectedWorld);
+
+        events.expect(1);
+        time.advanceTicksAndAwait(2, events.done, Duration.ofSeconds(3));
+        assertThat(item.isValid()).isTrue();
+        assertEvent(events.completed.getFirst(), 10, MANUAL);
+    }
+
+    @Test
     void readmeListenerProtectsOnlyTheSelectedWorld() {
         var protectedItem = drop(addWorld("protected_world"), Material.COBBLESTONE);
         var ordinary = drop(world, Material.COBBLESTONE);

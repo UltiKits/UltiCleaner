@@ -339,7 +339,8 @@ public class CleanerService {
         
         // Batch remove
         itemCleaningInProgress = true;
-        removeEntitiesInBatches(finalItems, config.getCleanBatchSize(), item -> true, count -> {
+        removeEntitiesInBatches(finalItems, config.getCleanBatchSize(),
+                item -> !worldBlacklistCache.contains(item.getWorld().getName()), count -> {
             itemCleaningInProgress = false;
             long duration = System.currentTimeMillis() - startTime;
             broadcastItemCleaned(count, sender);
