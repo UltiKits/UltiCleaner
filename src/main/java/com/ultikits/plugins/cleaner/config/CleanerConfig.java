@@ -102,6 +102,9 @@ public class CleanerConfig extends AbstractConfigEntity {
 
     @ConfigEntry(path = "entity.whitelist-tamed", comment = "{cleaner.cleaner.config.comment.entity.whitelist.tamed}")
     private boolean entityWhitelistTamed = true;
+
+    @ConfigEntry(path = "entity.whitelist-persistent", comment = "{cleaner.cleaner.config.comment.entity.whitelist.persistent}")
+    private boolean entityWhitelistPersistent = true;
     
     // ============ World Settings ============
     @ConfigEntry(path = "worlds.blacklist", comment = "{cleaner.cleaner.config.comment.worlds.blacklist}")

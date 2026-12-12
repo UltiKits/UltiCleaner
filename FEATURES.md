@@ -49,7 +49,7 @@ for UAT execution and issue reconciliation — the public description of these f
   sites declares its own method-level `permission()`, so every command row below carries the
   single node `ulticleaner.clean`.
 - **Source:** `ClassName#member` — the class and member that actually reads or applies the
-  feature — for every Kind, `config` included: all 33 `config` rows below cite the reading
+  feature — for every Kind, `config` included: all 34 `config` rows below cite the reading
   member, or the config class's own field declaration when no reading member exists anywhere in
   this module's source.
 - **Row order:** by section, then by ID ascending within the section.
@@ -80,9 +80,9 @@ regardless so the same command works unmodified across all 18 repositories.
 
 **Positive control:** the line-start form returns `@CmdExecutor` = 1, `@CmdMapping` = 6,
 `@EventListener` = 0, `@EventHandler` = 0, `@Scheduled` = 4, `@ConditionalOnConfig` = 0,
-`@ConfigEntity` = 1 (class), `@ConfigEntry` = 33, `@Table` = 0 — confirmed by reading
+`@ConfigEntity` = 1 (class), `@ConfigEntry` = 34, `@Table` = 0 — confirmed by reading
 `CleanCommand.java` directly (6 `@CmdMapping` sites: `items`, `entities`, `all`,
-`check`, `status`, bare `""`) and `CleanerConfig.java` directly (33 `@ConfigEntry` fields across
+`check`, `status`, bare `""`) and `CleanerConfig.java` directly (34 `@ConfigEntry` fields across
 item/entity/world/smart/batch/tps/messages sections). `checkSmartClean` (line 194,
 `@Scheduled(period = 100, async = false)`) is this module's standing positive control for the
 `@Scheduled` count — its 5-second period is easy to conflate with `tickItemClean`/
@@ -142,8 +142,8 @@ Four `@Scheduled` methods, none gated by `@ConditionalOnConfig` — each checks 
 ## Configuration
 
 Every `@ConfigEntry`-annotated field on this module's one `@ConfigEntity` class, `CleanerConfig`
-(`config/cleaner.yml`, 33 keys total — matching the reconciliation table's own `@ConfigEntry`
-count of 33 exactly).
+(`config/cleaner.yml`, 34 keys total — matching the reconciliation table's own `@ConfigEntry`
+count of 34 exactly).
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -156,6 +156,7 @@ count of 33 exactly).
 | ulticleaner.config.cleaner.entity.warn-times | Seconds-remaining values, counted down from `entity.interval`, at which `entity-warn` is broadcast. The framework binds each entry as a whole number of seconds, including a number the file holds as text such as `'60'` (fixed, `UltiKits/UltiCleaner#22`); an entry it cannot bind (for example `abc` or `2.5`) is skipped with a console warning naming the key, the entry's position and its value, and the entries that did bind are used — the default list does not replace the operator's list. A list that is empty (`[]`) or in which no entry binds is not used: the default list (60, 30, 10, 5, 3, 2, 1) applies, and start-up and every `/ul reload` log one warning naming the key and the default (`UltiKits/UltiCleaner#34`, fixed; the wording and timing of this warning are the module's own, kept although the framework's `@NotEmpty` now covers lists too, so this setting carries no `@NotEmpty`) | config | `config/cleaner.yml: entity.warn-times (default: 60, 30, 10, 5, 3, 2, 1)` | n/a | n/a | admin | brief | CleanerService#tickEntityClean |
 | ulticleaner.config.cleaner.entity.whitelist-leashed | Skip an otherwise-eligible living entity if it is currently leashed at collection or just before removal | config | `config/cleaner.yml: entity.whitelist-leashed (default: true)` | n/a | n/a | admin | brief | CleanerService#isEntityEligible |
 | ulticleaner.config.cleaner.entity.whitelist-named | Skip an otherwise-eligible entity if it has a custom name set at collection or just before removal | config | `config/cleaner.yml: entity.whitelist-named (default: true)` | n/a | n/a | admin | brief | CleanerService#isEntityEligible |
+| ulticleaner.config.cleaner.entity.whitelist-persistent | At collection and before removal, spare living entities whose `getRemoveWhenFarAway()` returns false. This includes mobs made persistent by picking up equipment and mobs persistent for other reasons. Set false to allow removal without drops if no other protection applies | config | `config/cleaner.yml: entity.whitelist-persistent (default: true)` | n/a | n/a | admin | brief | CleanerService#isEntityEligible |
 | ulticleaner.config.cleaner.entity.whitelist-tamed | Skip an otherwise-eligible `Tameable` entity if it is currently tamed at collection or just before removal | config | `config/cleaner.yml: entity.whitelist-tamed (default: true)` | n/a | n/a | admin | brief | CleanerService#isEntityEligible |
 | ulticleaner.config.cleaner.item.enabled | Master switch for scheduled item cleanup (`.item-tick` above); does NOT gate `/clean items` or `/clean all`, which force a cleanup regardless of this flag | config | `config/cleaner.yml: item.enabled (default: true)` | n/a | n/a | admin | brief | CleanerService#tickItemClean |
 | ulticleaner.config.cleaner.item.ignore-named | Skip an otherwise-eligible dropped item stack if its `ItemMeta` has a custom display name | config | `config/cleaner.yml: item.ignore-named (default: true)` | n/a | n/a | admin | brief | CleanerService#collectItemsToClean |
@@ -220,5 +221,5 @@ placeholders and are separate from the message catalogue.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
-| ulticleaner.i18n.config-comments | The 33 declared config entries have message-key comments. The framework renders the generated comments in the fallback language and preserves operator notes | config | fresh boot or reload | n/a | server | admin | brief | CleanerConfig, `messages/en.yml`, `messages/zh.yml` |
+| ulticleaner.i18n.config-comments | The 34 declared config entries have message-key comments. The framework renders the generated comments in the fallback language and preserves operator notes | config | fresh boot or reload | n/a | server | admin | brief | CleanerConfig, `messages/en.yml`, `messages/zh.yml` |
 | ulticleaner.i18n.language | Built-in chat and command output use the recipient locale in auto mode; console output uses the fallback language | config | framework `config.yml: language` and `fallback-language` | n/a | both | admin | none | `messages/en.yml`, `messages/zh.yml` |

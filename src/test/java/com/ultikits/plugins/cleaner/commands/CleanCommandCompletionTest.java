@@ -39,6 +39,8 @@ import java.util.Locale;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @UltiToolsTest(value = UltiCleaner.class, config = {
+        // MockBukkit does not implement getRemoveWhenFarAway.
+        @ConfigOverride(module = UltiCleaner.class, entity = CleanerConfig.class, key = "entity.whitelist-persistent", value = "false"),
         @ConfigOverride(module = UltiCleaner.class, entity = CleanerConfig.class, key = "item.ignore-recent", value = "0"),
         @ConfigOverride(module = UltiCleaner.class, entity = CleanerConfig.class, key = "batch.size", value = "10")
 })

@@ -514,6 +514,9 @@ public class CleanerService {
             return false;
         }
         if (entity instanceof LivingEntity living) {
+            if (config.isEntityWhitelistPersistent() && !living.getRemoveWhenFarAway()) {
+                return false;
+            }
             if (config.isEntityWhitelistLeashed() && living.isLeashed()) {
                 return false;
             }

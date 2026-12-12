@@ -37,6 +37,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.ItemMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
+import org.mockbukkit.mockbukkit.entity.ZombieMock;
 import org.mockbukkit.mockbukkit.world.WorldMock;
 
 import java.time.Duration;
@@ -82,6 +83,7 @@ class CleanerServiceTest {
         chat = new MessageAssertions(messages);
         defaults = new CleanerConfig();
         config.setCleanBatchSize(10);
+        config.setEntityWhitelistPersistent(false); // MockBukkit does not implement getRemoveWhenFarAway.
         config.setItemIgnoreRecentSeconds(0);
         setField("lastSmartCleanTime", 0L);
         setField("shutDown", false);
@@ -112,6 +114,7 @@ class CleanerServiceTest {
         config.setEntityWhitelistNamed(defaults.isEntityWhitelistNamed());
         config.setEntityWhitelistLeashed(defaults.isEntityWhitelistLeashed());
         config.setEntityWhitelistTamed(defaults.isEntityWhitelistTamed());
+        config.setEntityWhitelistPersistent(defaults.isEntityWhitelistPersistent());
         config.setShowCleanProgress(defaults.isShowCleanProgress());
         config.setSmartCleanEnabled(defaults.isSmartCleanEnabled());
         config.setItemMaxThreshold(defaults.getItemMaxThreshold());
@@ -222,6 +225,45 @@ class CleanerServiceTest {
         assertThat(List.of(zombie, skeleton, untamed)).noneMatch(Entity::isValid);
         assertThat(List.of(named, leashed, tamed)).allSatisfy(entity -> assertThat(entity.isValid()).isEqualTo(exempt));
         assertThat(List.of(blocked, leashHolder)).allMatch(Entity::isValid);
+    }
+
+    @Test
+    void preservesPersistentZombiesAtCollectionAndRemoval() {
+        assertThat(defaults.isEntityWhitelistPersistent()).isTrue();
+        config.setEntityWhitelistPersistent(true);
+        var persistent = zombie(false);
+        var queued = zombie(true);
+        var ordinary = zombie(true);
+        assertThat(service.forceCleanEntities()).isEqualTo(2);
+        assertThat(events.preEntities.getFirst().getEntityUuids())
+                .containsExactlyInAnyOrder(queued.getUniqueId(), ordinary.getUniqueId());
+        queued.setRemoveWhenFarAway(false);
+        events.expect(1);
+        time.advanceTicksAndAwait(2, events.done, Duration.ofSeconds(3));
+        assertThat(persistent.isValid()).isTrue();
+        assertThat(queued.isValid()).isTrue();
+        assertThat(ordinary.isValid()).isFalse();
+        assertEvent(events.completed.getFirst(), 1, MANUAL);
+
+        config.setEntityWhitelistPersistent(false);
+        assertThat(service.forceCleanEntities()).isEqualTo(2);
+        time.advanceTicks(2);
+        assertThat(persistent.isValid()).isFalse();
+        assertThat(queued.isValid()).isFalse();
+    }
+
+    // MockBukkit leaves both despawn methods unimplemented.
+    private Zombie zombie(boolean despawns) {
+        var zombie = new ZombieMock(server, UUID.randomUUID()) {
+            private boolean removeWhenFarAway;
+
+            @Override public boolean getRemoveWhenFarAway() { return removeWhenFarAway; }
+            @Override public void setRemoveWhenFarAway(boolean value) { removeWhenFarAway = value; }
+        };
+        zombie.setLocation(location(world));
+        zombie.setRemoveWhenFarAway(despawns);
+        server.registerEntity(zombie);
+        return zombie;
     }
 
     @Test

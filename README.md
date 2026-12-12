@@ -93,6 +93,7 @@ entity:
   whitelist-named: true            # 不清理有名称的实体
   whitelist-leashed: true          # 不清理被拴住的实体
   whitelist-tamed: true            # 不清理被驯服的实体
+  whitelist-persistent: true       # Protect all persistent mobs, including those that picked up gear
 
 # ============ 智能清理 ============
 smart:
