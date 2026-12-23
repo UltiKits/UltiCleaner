@@ -7,6 +7,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [4.0.0] - 2026-12-24
 
+### Added
+
+- `entity.whitelist-persistent` in `config/cleaner.yml`, `true` by default, also when an existing file does not have
+  it. **Entity cleanup now spares mobs that never despawn on their own** (`getRemoveWhenFarAway()` is `false`),
+  including mobs that became persistent by picking up gear, so it can remove fewer mobs than 3.0.0 did. Set it to
+  `false` to clean them as before.
+- `config/cleaner.yml` 新增 `entity.whitelist-persistent`，默认为 `true`，已有文件中没有该项时也一样。**实体清理现在
+  不再清理不会自然消失的生物**（`getRemoveWhenFarAway()` 为 `false`），包括因捡起装备而不再消失的生物，因此清理的
+  生物可能比 3.0.0 少。如需像以前一样清理它们，请设为 `false`。
+
 ### Changed
 
 - UltiCleaner now requires UltiTools-API 7.8.0 or later and declares `api-version: 780`. Upgrade UltiTools
@@ -16,6 +26,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Mobs and items are checked again just before they are removed. A mob that was named, leashed or tamed while it
+  waited its turn is spared, and so are mobs and items that moved into a blacklisted world. 3.0.0 checked them only
+  when the cleanup started and could delete them.
+- 生物和物品在移除前会再检查一次。排队等待期间被命名、拴住或驯服的生物，以及进入黑名单世界的生物和物品，都不再被清理。
+  3.0.0 只在清理开始时检查，可能误删它们。
 - Generated comments in `config/cleaner.yml` now follow `fallback-language` even when you have inserted a note
   between the comment and its key. This removes the known limitation listed under 3.0.0; your note is kept.
 - 即使在生成注释与配置键之间插入了备注，`config/cleaner.yml` 中的生成注释现在也会随 `fallback-language` 更新，
@@ -27,6 +42,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Paper 26.3, and what to check before the feature is ever brought back (UltiKits/UltiCleaner#27).
 - 新增[不卸载闲置区块的原因](docs/idle-chunk-unloading.md)：Paper 26.3 上的新测量，以及恢复该功能前必须核对的事项
   （UltiKits/UltiCleaner#27）。
+- The README example for sparing the items of one world now works. The old one checked `event.getWorld()`, which is
+  empty when all worlds are cleaned together. It also says when `/clean all` fires each `CleanCompleteEvent`.
+- README 中「保留某个世界的物品」的示例现在可用。旧示例检查 `event.getWorld()`，而一次清理所有世界时它为空。README 还
+  写明了 `/clean all` 何时触发各个 `CleanCompleteEvent`。
 
 ## [3.0.0] - 2026-12-07
 
