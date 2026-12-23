@@ -47,13 +47,13 @@ public class UltiCleaner extends UltiToolsPlugin {
         warnAboutRemovedConfigKeys();
 
         // Load configuration caches
-        CleanerService cleanerService = getContext().getBean(CleanerService.class);
+        CleanerService cleanerService = getBeanRegistry().getBean(CleanerService.class);
         if (cleanerService != null) {
             cleanerService.init();
         }
 
         // Initialize TPS scheduler
-        TpsAwareScheduler tpsScheduler = getContext().getBean(TpsAwareScheduler.class);
+        TpsAwareScheduler tpsScheduler = getBeanRegistry().getBean(TpsAwareScheduler.class);
         if (tpsScheduler != null) {
             tpsScheduler.init();
         }
@@ -65,7 +65,7 @@ public class UltiCleaner extends UltiToolsPlugin {
     @Override
     protected void onReload() {
         warnAboutRemovedConfigKeys();
-        CleanerService cleanerService = getContext().getBean(CleanerService.class);
+        CleanerService cleanerService = getBeanRegistry().getBean(CleanerService.class);
         if (cleanerService != null) {
             cleanerService.reload();
         }
@@ -77,7 +77,7 @@ public class UltiCleaner extends UltiToolsPlugin {
      */
     @Override
     protected void onUnregister() {
-        CleanerService cleanerService = getContext().getBean(CleanerService.class);
+        CleanerService cleanerService = getBeanRegistry().getBean(CleanerService.class);
         if (cleanerService != null) {
             cleanerService.shutdown();
         }

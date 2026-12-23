@@ -5,6 +5,29 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- UltiCleaner now requires UltiTools-API 7.8.0 or later and declares `api-version: 780`. Upgrade UltiTools
+  before replacing the module JAR; an older framework refuses to load it.
+- 本模块现在需要 UltiTools-API 7.8.0 或更高版本，并声明 `api-version: 780`。更换模块 JAR 前请先升级 UltiTools；
+  更早的框架会拒绝加载它。
+
+### Fixed
+
+- Generated comments in `config/cleaner.yml` now follow `fallback-language` even when you have inserted a note
+  between the comment and its key. This removes the known limitation listed under 3.0.0; your note is kept.
+- 即使在生成注释与配置键之间插入了备注，`config/cleaner.yml` 中的生成注释现在也会随 `fallback-language` 更新，
+  备注保持不变。3.0.0 中列出的对应已知限制不再存在。
+
+### Documentation
+
+- Added [why UltiCleaner does not unload idle chunks](docs/idle-chunk-unloading.md): a new measurement on
+  Paper 26.3, and what to check before the feature is ever brought back (UltiKits/UltiCleaner#27).
+- 新增[不卸载闲置区块的原因](docs/idle-chunk-unloading.md)：Paper 26.3 上的新测量，以及恢复该功能前必须核对的事项
+  （UltiKits/UltiCleaner#27）。
+
 ## [3.0.0] - 2026-12-07
 
 ### Changed

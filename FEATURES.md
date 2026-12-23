@@ -109,7 +109,7 @@ and skips its own completion event. `ALL` fires once per accepted `/clean all` a
 finish and any `ITEMS` or `ENTITIES` events have fired. It carries the total number removed and
 trigger `MANUAL`, even if both halves were skipped. The former `CHUNKS` constant was removed:
 the chunk-unload feature that was its only conceivable producer was removed from this module
-(`UltiKits/UltiCleaner#27`), so a listener's `CHUNKS` arm could never run.
+(`UltiKits/UltiCleaner#27`, `docs/idle-chunk-unloading.md`), so a listener's `CHUNKS` arm could never run.
 
 ## Commands
 
