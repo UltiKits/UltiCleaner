@@ -2,7 +2,7 @@
 
 **高性能 Minecraft 服务器清理插件** - 自动清理地面物品和实体，支持智能清理、TPS 自适应和分批处理。
 
-[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.1.0%2B-blue.svg)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.8.0%2B-blue.svg)](https://github.com/UltiKits/UltiTools-Reborn)
 
 ## ✨ 功能特性
 
@@ -31,7 +31,7 @@
 
 ## 📦 安装
 
-1. 确保已安装 [UltiTools-API](https://github.com/UltiKits/UltiTools-Reborn) 7.1.0 或更高版本。本模块声明 `api-version: 710`，
+1. 确保已安装 [UltiTools-API](https://github.com/UltiKits/UltiTools-Reborn) 7.8.0 或更高版本（UltiTools-API 7.8.0 or later）。本模块声明 `api-version: 780`，
    更早的框架会拒绝加载它
 2. 下载最新版本的 UltiCleaner
 3. 将 JAR 文件放入 `plugins/UltiTools/plugins/` 目录
@@ -235,12 +235,6 @@ tps:
 
 ## Known limitations / 已知限制
 
-- **Configuration comments:** UltiTools-API 7.1.0 updates generated comments in `config/cleaner.yml`
-  when they sit directly above their keys. If you insert a note between a generated comment and its key,
-  that entry's comment stays in its original language when `fallback-language` changes. Put your note
-  above the generated comment to keep both the note and automatic language updates.
-- **配置注释：** UltiTools-API 7.1.0 只更新 `config/cleaner.yml` 中紧贴配置键上方的生成注释。若在生成注释与键之间
-  插入备注，切换 `fallback-language` 后该条注释仍保留原语言。请把备注写在生成注释上方，这样既保留备注，生成注释也能随语言更新。
 - **RCON replies:** when an RCON command starts a batched cleanup with eligible targets, the client receives
   only the "Started cleaning …" line. Removal finishes on later ticks, after the RCON reply has already been
   collected, so its completion message is not included in that reply. Do not use the RCON reply as proof of

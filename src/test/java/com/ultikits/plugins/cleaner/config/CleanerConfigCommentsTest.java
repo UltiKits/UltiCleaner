@@ -199,10 +199,9 @@ class CleanerConfigCommentsTest {
         assertThat(commentAbove(afterFirst, "item.interval", noteLinesAbove))
                 .as("the operator's note").isEqualTo(operatorNote);
         for (String path : PATHS) {
-            boolean coveredByOperatorNote = noteBelowGeneratedComment && path.equals("item.interval");
-            String expected = coveredByOperatorNote ? oldIntervalComment : CatalogueText.text("en", commentKey(path));
-            assertThat(commentAbove(afterFirst, path, coveredByOperatorNote ? 2 : 1))
-                    .as("generated comment above " + path).isEqualTo(expected);
+            boolean aboveOperatorNote = noteBelowGeneratedComment && path.equals("item.interval");
+            assertThat(commentAbove(afterFirst, path, aboveOperatorNote ? 2 : 1))
+                    .as("generated comment above " + path).isEqualTo(CatalogueText.text("en", commentKey(path)));
         }
         assertThat(afterFirst).contains("\n  interval: 450\n");
         assertThat(first.getItemCleanInterval()).as("the operator's interval").isEqualTo(450);
