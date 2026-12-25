@@ -5,17 +5,51 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- Protection added while a cleanup runs also covers the items and mobs it has not removed yet. This applies to every
+  list and protection setting, `item.whitelist`, `item.ignore-named` and `item.ignore-recent` included, which were
+  checked only at the start before. Protection removed while a cleanup runs applies from the next cleanup.
+- 清理进行中新加的保护，对尚未移除的物品和生物立即生效。这适用于所有名单和保护设置，包括以前只在开始时检查的
+  `item.whitelist`、`item.ignore-named` 和 `item.ignore-recent`。清理进行中取消的保护，从下一次清理开始生效。
+
+### Fixed
+
+- `item.whitelist`, `entity.types` and `worlds.blacklist` edited in the panel now apply without a reload. Before,
+  cleanup kept the old lists until `/ul reload UltiCleaner` or a restart and could remove items you had just
+  protected (UltiKits/UltiCleaner#74).
+- 在面板中修改的 `item.whitelist`、`entity.types` 和 `worlds.blacklist` 现在无需重载即可生效。之前在执行
+  `/ul reload UltiCleaner` 或重启前仍使用旧名单，可能清掉刚加入保护的物品（UltiKits/UltiCleaner#74）。
+- An empty `messages.*` value such as `warn: ''` now means the built-in text, as the comment in `config/cleaner.yml`
+  says. Before, it stopped the module from loading (UltiKits/UltiCleaner#75).
+- `messages.*` 的值为空文本（如 `warn: ''`）时，现在与 `config/cleaner.yml` 中的注释一致，使用内置文案。之前这会导致
+  模块无法加载（UltiKits/UltiCleaner#75）。
+- `/clean status` shows "Scheduled item cleanup: Off" or "Scheduled entity cleanup: Off" when `item.enabled` or
+  `entity.enabled` is `false`, instead of a countdown that never moves (UltiKits/UltiCleaner#77).
+- `item.enabled` 或 `entity.enabled` 为 `false` 时，`/clean status` 显示「定时物品清理: 已关闭」或「定时实体清理: 已关闭」，
+  不再显示不会变化的倒计时（UltiKits/UltiCleaner#77）。
+
+### Documentation
+
+- Corrected the 4.0.0 entry for `entity.whitelist-persistent`: only mobs marked persistent are spared
+  (UltiKits/UltiCleaner#76).
+- 更正 4.0.0 中 `entity.whitelist-persistent` 的说明：只有被标记为持久化的生物才不会被清理（UltiKits/UltiCleaner#76）。
+
 ## [4.0.0] - 2026-12-24
 
 ### Added
 
 - `entity.whitelist-persistent` in `config/cleaner.yml`, `true` by default, also when an existing file does not have
-  it. **Entity cleanup now spares mobs that never despawn on their own** (`getRemoveWhenFarAway()` is `false`),
-  including mobs that became persistent by picking up gear, so it can remove fewer mobs than 3.0.0 did. Set it to
-  `false` to clean them as before.
+  it. **Entity cleanup now spares mobs marked persistent** (`getRemoveWhenFarAway()` is `false`), including mobs
+  made persistent by picking up gear, so it can remove fewer mobs than 3.0.0 did. Other vanilla despawn exemptions
+  may still allow cleanup: a villager or cow without that mark is removed when its type is in `entity.types`. Set it
+  to `false` to clean persistent mobs as before.
 - `config/cleaner.yml` 新增 `entity.whitelist-persistent`，默认为 `true`，已有文件中没有该项时也一样。**实体清理现在
-  不再清理不会自然消失的生物**（`getRemoveWhenFarAway()` 为 `false`），包括因捡起装备而不再消失的生物，因此清理的
-  生物可能比 3.0.0 少。如需像以前一样清理它们，请设为 `false`。
+  不再清理被标记为持久化的生物**（`getRemoveWhenFarAway()` 为 `false`），包括因捡起装备而持久化的生物，因此清理的
+  生物可能比 3.0.0 少。其他原版自然消失豁免不一定能阻止清理：没有该标记的村民或牛，只要其类型列在 `entity.types`
+  中，仍会被清理。如需像以前一样清理持久化的生物，请设为 `false`。
 
 ### Changed
 

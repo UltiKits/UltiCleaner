@@ -42,8 +42,11 @@ class UltiCleanerTest {
 
     @Test
     void registrationInitializesRealServicesAndAnnouncesEnable() {
+        int listeners = config.getChangeListenerCount();
         try (var log = new CleanerTestFixture()) {
             assertThat(module.registerSelf()).isTrue();
+            assertThat(config.getChangeListenerCount()).as("registering again adds no second listener")
+                    .isEqualTo(listeners);
             assertThat(service.getItemCountdown()).isEqualTo(config.getItemCleanInterval());
             assertThat(service.getEntityCountdown()).isEqualTo(config.getEntityCleanInterval());
             assertThat(service.getTpsScheduler()).isSameAs(tps);
@@ -57,10 +60,12 @@ class UltiCleanerTest {
         var world = server.addSimpleWorld("unregister");
         var zombie = world.spawn(new Location(world, 0, 64, 0), Zombie.class);
         config.setEntityWhitelistPersistent(false); // MockBukkit does not implement getRemoveWhenFarAway.
+        int listeners = config.getChangeListenerCount();
         try {
             assertThat(service.forceCleanEntities()).isOne();
             assertThat(service.isEntityCleaningInProgress()).isTrue();
             module.onUnregister();
+            assertThat(config.getChangeListenerCount()).isEqualTo(listeners - 1);
             new TestTime(server).advanceTicks(2);
             assertThat(zombie.isValid()).isTrue();
             assertThat(service.isCleaningInProgress()).isFalse();
@@ -88,7 +93,7 @@ class UltiCleanerTest {
         } finally {
             Files.writeString(file, original);
             config.reload();
-            service.reload();
+            service.restartCountdowns();
         }
     }
 

@@ -106,7 +106,7 @@ class CleanerConfigTextTest {
             PROGRESS | clean-progress | cleaner.clean.progress | clean_progress
             CANCELLED | clean-cancelled | cleaner.clean.cancelled | clean_cancelled
             """)
-    void eachTemplateRecognizesBothHistoricalValuesAndPreservesAnEdit(
+    void eachTemplateTreatsHistoricalAndBlankValuesAsBuiltInAndPreservesAnEdit(
             BroadcastTemplate template, String leaf, String key, String historicalKey, ServerMock server)
             throws Exception {
         var file = module.operatorConfigFile();
@@ -138,6 +138,13 @@ class CleanerConfigTextTest {
                     assertThat(legacy).isNotEmpty();
                     registerAndReload(server, setMessage(leaf, legacy));
                 }
+                messages.send(english, template.text(config, messages, numbers));
+                messages.send(chinese, template.text(config, messages, numbers));
+                assertions.assertMessage(english, messages.key(key), args);
+                assertions.assertMessage(chinese, messages.key(key), args);
+            }
+            for (String blank : new String[]{"", "   "}) {
+                registerAndReload(server, setMessage(leaf, blank));
                 messages.send(english, template.text(config, messages, numbers));
                 messages.send(chinese, template.text(config, messages, numbers));
                 assertions.assertMessage(english, messages.key(key), args);

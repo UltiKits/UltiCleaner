@@ -62,7 +62,7 @@ class CleanCommandCompletionTest {
         world = server.addSimpleWorld("completion");
         time = new TestTime(server);
         chat = new MessageAssertions(messages);
-        service.reload();
+        service.restartCountdowns();
         drainConsole();
     }
 
@@ -81,7 +81,7 @@ class CleanCommandCompletionTest {
         config.setSmartCleanEnabled(false);
         config.setItemMaxThreshold(2000);
         config.setMobMaxThreshold(1000);
-        service.reload();
+        service.restartCountdowns();
     }
 
     @ParameterizedTest
@@ -177,12 +177,12 @@ class CleanCommandCompletionTest {
         } else {
             config.setItemCleanInterval(1);
             config.setEntityCleanInterval(1);
-            service.reload();
+            service.restartCountdowns();
             service.tickItemClean();
             service.tickEntityClean();
             config.setItemCleanInterval(300);
             config.setEntityCleanInterval(600);
-            service.reload();
+            service.restartCountdowns();
         }
         time.advanceTicks(2);
         assertCompletion(observer, "all");

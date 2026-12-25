@@ -122,7 +122,7 @@ class CleanerServiceTest {
         config.setSmartCleanEnabled(defaults.isSmartCleanEnabled());
         config.setItemMaxThreshold(defaults.getItemMaxThreshold());
         config.setMobMaxThreshold(defaults.getMobMaxThreshold());
-        service.reload();
+        service.init();
     }
 
     @Test
@@ -137,7 +137,7 @@ class CleanerServiceTest {
         assertThat(service.getEntityCountdown()).isEqualTo(599);
         config.setItemCleanInterval(320);
         config.setEntityCleanInterval(620);
-        service.reload();
+        service.init();
         assertThat(service.getItemCountdown()).isEqualTo(320);
         assertThat(service.getEntityCountdown()).isEqualTo(620);
     }
@@ -147,7 +147,7 @@ class CleanerServiceTest {
         config.setItemWhitelist(List.of("diamond", "EMERALD"));
         config.setItemIgnoreRecentSeconds(2);
         config.setWorldBlacklist(List.of("blocked", "also-blocked"));
-        service.reload();
+        service.init();
         var old = drop(world, Material.COBBLESTONE);
         old.setTicksLived(40);
         var recent = drop(world, Material.COBBLESTONE);
@@ -181,7 +181,7 @@ class CleanerServiceTest {
     @Test
     void absentWhitelistAndAnItemWithoutAStackDoNotPreventCleanup() {
         config.setItemWhitelist(null);
-        service.reload();
+        service.init();
         var item = new ItemMock(server, UUID.randomUUID(), new ItemStack(Material.COBBLESTONE)) {
             @Override public ItemStack getItemStack() { return null; }
         };
@@ -203,7 +203,7 @@ class CleanerServiceTest {
         config.setEntityWhitelistLeashed(exempt);
         config.setEntityWhitelistTamed(exempt);
         config.setWorldBlacklist(List.of("protected"));
-        service.reload();
+        service.init();
         var zombie = world.spawn(location(world), Zombie.class);
         var skeleton = world.spawn(location(world), Skeleton.class);
         var named = world.spawn(location(world), Zombie.class);
@@ -272,7 +272,7 @@ class CleanerServiceTest {
     @Test
     void protectsWolvesNamedLeashedOrTamedBetweenBatches() {
         config.setEntityTypes(List.of("WOLF"));
-        service.reload();
+        service.init();
         var holder = world.spawn(location(world), Cow.class);
         var wolves = new ArrayList<Wolf>();
         for (int i = 0; i < 13; i++) {
@@ -305,7 +305,7 @@ class CleanerServiceTest {
     void sparesQueuedItemMovedToBlacklistedWorldBetweenTicks() {
         var protectedWorld = addWorld("protected");
         config.setWorldBlacklist(List.of("protected"));
-        service.reload();
+        service.init();
         for (int i = 0; i < 11; i++) {
             drop(world, Material.COBBLESTONE);
         }
@@ -346,7 +346,7 @@ class CleanerServiceTest {
     void invalidMaterialsWarnAndAreNotAddedToWhitelist() {
         try (var log = new CleanerTestFixture()) {
             config.setItemWhitelist(List.of("alien_gold", "diamond"));
-            service.reload();
+            service.init();
             assertThat(log.moduleLogs(Level.WARNING)).singleElement().asString().contains("alien_gold");
             var diamond = drop(world, Material.DIAMOND);
             var cobble = drop(world, Material.COBBLESTONE);
@@ -382,7 +382,7 @@ class CleanerServiceTest {
         config.setEntityCleanInterval(1);
         config.setItemCleanEnabled(false);
         config.setEntityCleanEnabled(false);
-        service.reload();
+        service.init();
         service.tickItemClean();
         service.tickEntityClean();
         assertThat(service.getItemCountdown()).isOne();
@@ -416,7 +416,7 @@ class CleanerServiceTest {
         config.setItemMaxThreshold(1);
         config.setMobMaxThreshold(1);
         config.setWorldBlacklist(List.of("protected"));
-        service.reload();
+        service.init();
         var blocked = addWorld("protected");
         drop(blocked, Material.COBBLESTONE);
         blocked.spawn(location(blocked), Zombie.class);

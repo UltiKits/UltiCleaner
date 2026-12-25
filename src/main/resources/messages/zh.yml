@@ -23,6 +23,8 @@ cleaner.cmd.help.status: "<yellow>/clean status <white>- 查看清理状态"
 cleaner.status.title: "<gold>=== 清理状态 ==="
 cleaner.status.next.item.clean: "<yellow>下次物品清理: <white><time> 秒"
 cleaner.status.next.entity.clean: "<yellow>下次实体清理: <white><time> 秒"
+cleaner.status.item.clean.off: "<yellow>定时物品清理: <gray>已关闭"
+cleaner.status.entity.clean.off: "<yellow>定时实体清理: <gray>已关闭"
 cleaner.status.cleaning: "<yellow>清理状态: <green>进行中..."
 cleaner.status.idle: "<yellow>清理状态: <gray>空闲"
 

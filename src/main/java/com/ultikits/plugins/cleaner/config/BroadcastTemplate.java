@@ -48,7 +48,7 @@ public enum BroadcastTemplate {
 
     public Text text(CleanerConfig config, Messages messages, Map<String, Integer> numbers) {
         String value = configuredValue.apply(config);
-        if (value == null || value.equals(legacyChinese) || value.equals(legacyEnglish)) {
+        if (value == null || value.trim().isEmpty() || value.equals(legacyChinese) || value.equals(legacyEnglish)) {
             var args = new ArrayList<Arg>(numbers.size());
             numbers.forEach((name, number) -> args.add(Arg.string(name, number.toString())));
             return Text.of(messages.key(key), args);

@@ -42,7 +42,7 @@ class CleanerTextLanguageTest {
     void restore() throws Exception {
         CleanerTestFixture.fallbackLanguage("en");
         config.reload();
-        service.reload();
+        service.restartCountdowns();
     }
 
     @Test

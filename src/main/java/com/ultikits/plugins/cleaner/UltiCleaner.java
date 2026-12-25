@@ -67,7 +67,7 @@ public class UltiCleaner extends UltiToolsPlugin {
         warnAboutRemovedConfigKeys();
         CleanerService cleanerService = getBeanRegistry().getBean(CleanerService.class);
         if (cleanerService != null) {
-            cleanerService.reload();
+            cleanerService.restartCountdowns();
         }
         getLogger().info(ConsoleText.render(messages, "cleaner.cleaner.reloaded"));
     }
