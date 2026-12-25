@@ -5,14 +5,24 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [4.0.1] - 2026-12-25
+
+UltiCleaner 4.0.1 requires UltiTools-API 7.8.0 or later. If you upgrade from a version before 4.0.0, first read the
+changelog sections released after your version, in this order: [2.0.0](https://github.com/UltiKits/UltiCleaner/blob/v4.0.1/CHANGELOG.md#200---2026-10-21),
+[3.0.0](https://github.com/UltiKits/UltiCleaner/blob/v4.0.1/CHANGELOG.md#300---2026-12-07),
+[4.0.0](https://github.com/UltiKits/UltiCleaner/blob/v4.0.1/CHANGELOG.md#400---2026-12-24).
+
+UltiCleaner 4.0.1 需要 UltiTools-API 7.8.0 或更高版本。如果从 4.0.0 之前的版本升级，请先按以下顺序阅读你当前版本之后
+各版的更新日志：[2.0.0](https://github.com/UltiKits/UltiCleaner/blob/v4.0.1/CHANGELOG.md#200---2026-10-21)、
+[3.0.0](https://github.com/UltiKits/UltiCleaner/blob/v4.0.1/CHANGELOG.md#300---2026-12-07)、
+[4.0.0](https://github.com/UltiKits/UltiCleaner/blob/v4.0.1/CHANGELOG.md#400---2026-12-24)。
 
 ### Changed
 
 - Protection added while a cleanup runs also covers the items and mobs it has not removed yet. This applies to every
-  list and protection setting, `item.whitelist`, `item.ignore-named` and `item.ignore-recent` included, which were
-  checked only at the start before. Protection removed while a cleanup runs applies from the next cleanup.
-- 清理进行中新加的保护，对尚未移除的物品和生物立即生效。这适用于所有名单和保护设置，包括以前只在开始时检查的
+  list and protection setting, `item.whitelist`, `item.ignore-named` and `item.ignore-recent` included, which
+  4.0.0 checked only at the start. Protection removed while a cleanup runs applies from the next cleanup.
+- 清理进行中新加的保护，对尚未移除的物品和生物立即生效。这适用于所有名单和保护设置，包括 4.0.0 只在开始时检查的
   `item.whitelist`、`item.ignore-named` 和 `item.ignore-recent`。清理进行中取消的保护，从下一次清理开始生效。
 
 ### Fixed
@@ -33,9 +43,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Documentation
 
-- Corrected the 4.0.0 entry for `entity.whitelist-persistent`: only mobs marked persistent are spared
-  (UltiKits/UltiCleaner#76).
-- 更正 4.0.0 中 `entity.whitelist-persistent` 的说明：只有被标记为持久化的生物才不会被清理（UltiKits/UltiCleaner#76）。
+- Corrected the 4.0.0 entry for `entity.whitelist-persistent`: only mobs marked persistent are spared.
+  A villager or cow without that mark is still removed when its type is in `entity.types` (UltiKits/UltiCleaner#76).
+- 更正 4.0.0 中 `entity.whitelist-persistent` 的说明：只有被标记为持久化的生物才不会被清理。没有该标记的村民或牛，
+  只要其类型列在 `entity.types` 中，仍会被清理（UltiKits/UltiCleaner#76）。
 
 ## [4.0.0] - 2026-12-24
 
