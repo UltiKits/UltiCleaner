@@ -64,7 +64,7 @@ class RemovedKeyWarningLanguageTest {
             Files.writeString(file.toPath(), original);
             CleanerTestFixture.fallbackLanguage("en");
             config.reload();
-            service.reload();
+            service.restartCountdowns();
         }
     }
 }

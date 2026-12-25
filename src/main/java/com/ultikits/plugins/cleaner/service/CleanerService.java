@@ -10,6 +10,7 @@ import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Scheduled;
 import com.ultikits.ultitools.annotations.Service;
+import com.ultikits.ultitools.interfaces.ConfigChangeListener;
 import com.ultikits.ultitools.scheduling.Scheduler;
 import com.ultikits.ultitools.scheduling.TaskHandle;
 import com.ultikits.ultitools.scheduling.Ticks;
@@ -59,9 +60,12 @@ public class CleanerService {
     @Autowired
     private Messages messages;
 
-    private Set<String> itemWhitelistCache;
-    private Set<EntityType> entityTypesCache;
-    private Set<String> worldBlacklistCache;
+    // The resolved lists, always replaced as a whole
+    private CleanupLists lists = new CleanupLists(Set.of(), Set.of(), Set.of());
+
+    // A panel edit reloads the configuration object without calling the module's reload hook
+    // (UltiKits/UltiCleaner#74); /ul reload reloads it too, before the hook
+    private final ConfigChangeListener listRefresher = changed -> loadLists();
 
     // Track countdown state
     private int itemCountdown;
@@ -84,7 +88,10 @@ public class CleanerService {
      * Note: Tasks are now automatically scheduled via @Scheduled annotations.
      */
     public void init() {
-        loadCaches();
+        loadLists();
+        restartCountdowns();
+        config.removeChangeListener(listRefresher);
+        config.addChangeListener(listRefresher);
     }
 
     /**
@@ -92,6 +99,7 @@ public class CleanerService {
      */
     public void shutdown() {
         shutDown = true;
+        config.removeChangeListener(listRefresher);
         for (TaskHandle task : batchTasks) {
             task.cancel();
         }
@@ -101,25 +109,27 @@ public class CleanerService {
     }
 
     /**
-     * Reload configuration.
+     * Restart both countdowns from the configured intervals. The lists need nothing here: they are rebuilt,
+     * and their bad entries named, whenever the configuration object is reloaded.
      */
-    public void reload() {
-        loadCaches();
+    public void restartCountdowns() {
+        itemCountdown = config.getItemCleanInterval();
+        entityCountdown = config.getEntityCleanInterval();
     }
-    
+
     /**
-     * Load caches from config.
+     * Resolve the configured lists and replace the current ones.
      */
-    private void loadCaches() {
+    private void loadLists() {
         // Item whitelist, resolved the way the server resolves a material name, so a lower-case
         // entry protects its material; an entry that names no material protects nothing and is
         // named in a warning rather than accepted silently
-        itemWhitelistCache = new HashSet<>();
+        Set<String> itemWhitelist = new HashSet<>();
         if (config.getItemWhitelist() != null) {
             for (Object entry : config.getItemWhitelist()) {
                 Material material = entry == null ? null : Material.matchMaterial(String.valueOf(entry).trim());
                 if (material != null) {
-                    itemWhitelistCache.add(material.name());
+                    itemWhitelist.add(material.name());
                 } else {
                     plugin.getLogger().warn(ConsoleText.render(messages, "cleaner.log.unknown.whitelist.material",
                             Arg.string("value", String.valueOf(entry))));
@@ -128,34 +138,54 @@ public class CleanerService {
         }
         
         // Entity types to clean
-        entityTypesCache = new HashSet<>();
+        Set<EntityType> entityTypes = new HashSet<>();
         if (config.getEntityTypes() != null) {
             for (String type : config.getEntityTypes()) {
                 try {
-                    entityTypesCache.add(EntityType.valueOf(type.toUpperCase()));
+                    entityTypes.add(EntityType.valueOf(type.toUpperCase()));
                 } catch (IllegalArgumentException e) {
                     plugin.getLogger().warn(ConsoleText.render(messages, "cleaner.log.unknown.entity.type",
                             Arg.string("type", type)));
                 }
             }
-            if (!config.getEntityTypes().isEmpty() && entityTypesCache.isEmpty()) {
+            if (!config.getEntityTypes().isEmpty() && entityTypes.isEmpty()) {
                 plugin.getLogger().warn(ConsoleText.render(messages, "cleaner.log.no.known.entity.types"));
             }
         }
         
         // World blacklist
-        worldBlacklistCache = new HashSet<>();
+        Set<String> worldBlacklist = new HashSet<>();
         if (config.getWorldBlacklist() != null) {
-            worldBlacklistCache.addAll(config.getWorldBlacklist());
+            worldBlacklist.addAll(config.getWorldBlacklist());
         }
-        
+
+        lists = new CleanupLists(itemWhitelist, entityTypes, worldBlacklist);
+
         // A list with nothing usable in it would silently switch every countdown warning off
         warnIfEmpty("item.warn-times", config.getItemWarnTimes());
         warnIfEmpty("entity.warn-times", config.getEntityWarnTimes());
+    }
 
-        // Initialize countdowns
-        itemCountdown = config.getItemCleanInterval();
-        entityCountdown = config.getEntityCleanInterval();
+    /** The configured lists as resolved for cleanup; never changed after construction. */
+    record CleanupLists(Set<String> itemWhitelist, Set<EntityType> entityTypes, Set<String> worldBlacklist) {
+    }
+
+    /**
+     * What one cleanup removes and spares. A cleanup takes these once, when it starts, and uses them until its
+     * last batch, so a configuration change in between applies to the next cleanup as a whole.
+     */
+    private record CleanupRules(CleanupLists lists, boolean ignoreNamedItems, int ignoreRecentSeconds,
+                                boolean spareNamed, boolean spareLeashed, boolean spareTamed,
+                                boolean sparePersistent) {
+        private boolean coversWorld(World world) {
+            return !lists.worldBlacklist().contains(world.getName());
+        }
+    }
+
+    private CleanupRules currentRules() {
+        return new CleanupRules(lists, config.isItemIgnoreNamed(), config.getItemIgnoreRecentSeconds(),
+                config.isEntityWhitelistNamed(), config.isEntityWhitelistLeashed(), config.isEntityWhitelistTamed(),
+                config.isEntityWhitelistPersistent());
     }
 
     /**
@@ -164,7 +194,7 @@ public class CleanerService {
      * The framework binds each element of the list as the declared {@code Integer}, including numbers a 6.2
      * file stored as text, and skips an element it cannot bind with a located warning, so the list holds
      * only whole seconds. A list that bound to nothing (empty in the file, or every element skipped) is
-     * not used: the declared default list applies instead and {@link #loadCaches()} names it at enable and
+     * not used: the declared default list applies instead and {@link #loadLists()} names it at enable and
      * reload (UltiKits/UltiCleaner#34). The list is read from the config on every tick, so a change applies
      * without waiting for a reload.
      *
@@ -215,13 +245,13 @@ public class CleanerService {
         int mobCount = 0;
         
         for (World world : Bukkit.getWorlds()) {
-            if (worldBlacklistCache.contains(world.getName())) {
+            if (lists.worldBlacklist().contains(world.getName())) {
                 continue;
             }
             for (Entity entity : world.getEntities()) {
                 if (entity instanceof Item) {
                     itemCount++;
-                } else if (entityTypesCache.contains(entity.getType())) {
+                } else if (lists.entityTypes().contains(entity.getType())) {
                     mobCount++;
                 }
             }
@@ -316,7 +346,8 @@ public class CleanerService {
         }
         
         long startTime = System.currentTimeMillis();
-        List<UUID> itemsToClean = collectItemsToClean();
+        CleanupRules rules = currentRules();
+        List<UUID> itemsToClean = collectItemsToClean(rules);
         
         // Fire pre-clean event
         PreItemCleanEvent preEvent = new PreItemCleanEvent(itemsToClean, null, trigger);
@@ -340,7 +371,7 @@ public class CleanerService {
         // Batch remove
         itemCleaningInProgress = true;
         removeEntitiesInBatches(finalItems, config.getCleanBatchSize(),
-                item -> !worldBlacklistCache.contains(item.getWorld().getName()), count -> {
+                item -> rules.coversWorld(item.getWorld()), count -> {
             itemCleaningInProgress = false;
             long duration = System.currentTimeMillis() - startTime;
             broadcastItemCleaned(count, sender);
@@ -378,7 +409,8 @@ public class CleanerService {
         
         long startTime = System.currentTimeMillis();
         Map<EntityType, Integer> typeCounts = new HashMap<>();
-        List<UUID> entitiesToClean = collectEntitiesToClean(typeCounts);
+        CleanupRules rules = currentRules();
+        List<UUID> entitiesToClean = collectEntitiesToClean(rules, typeCounts);
         
         // Fire pre-clean event
         PreEntityCleanEvent preEvent = new PreEntityCleanEvent(entitiesToClean, null, trigger, typeCounts);
@@ -400,7 +432,8 @@ public class CleanerService {
         
         // Batch remove
         entityCleaningInProgress = true;
-        removeEntitiesInBatches(finalEntities, config.getCleanBatchSize(), this::isEntityEligible, count -> {
+        removeEntitiesInBatches(finalEntities, config.getCleanBatchSize(),
+                entity -> isEntityEligible(rules, entity), count -> {
             entityCleaningInProgress = false;
             long duration = System.currentTimeMillis() - startTime;
             broadcastEntityCleaned(count, sender);
@@ -442,11 +475,11 @@ public class CleanerService {
     /**
      * Collect items that should be cleaned.
      */
-    private List<UUID> collectItemsToClean() {
+    private List<UUID> collectItemsToClean(CleanupRules rules) {
         List<UUID> items = new ArrayList<>();
         
         for (World world : Bukkit.getWorlds()) {
-            if (worldBlacklistCache.contains(world.getName())) {
+            if (!rules.coversWorld(world)) {
                 continue;
             }
             
@@ -457,12 +490,12 @@ public class CleanerService {
                     // Check if in whitelist
                     if (item.getItemStack() != null) {
                         String typeName = item.getItemStack().getType().name();
-                        if (itemWhitelistCache.contains(typeName)) {
+                        if (rules.lists().itemWhitelist().contains(typeName)) {
                             continue;
                         }
                         
                         // Check if named
-                        if (config.isItemIgnoreNamed() && 
+                        if (rules.ignoreNamedItems() && 
                             item.getItemStack().hasItemMeta() && 
                             item.getItemStack().getItemMeta().hasDisplayName()) {
                             continue;
@@ -470,9 +503,9 @@ public class CleanerService {
                     }
                     
                     // Check if recently dropped
-                    if (config.getItemIgnoreRecentSeconds() > 0) {
+                    if (rules.ignoreRecentSeconds() > 0) {
                         int ticksAlive = item.getTicksLived();
-                        if (ticksAlive < config.getItemIgnoreRecentSeconds() * 20) {
+                        if (ticksAlive < rules.ignoreRecentSeconds() * 20) {
                             continue;
                         }
                     }
@@ -488,16 +521,16 @@ public class CleanerService {
     /**
      * Collect entities that should be cleaned.
      */
-    private List<UUID> collectEntitiesToClean(Map<EntityType, Integer> typeCounts) {
+    private List<UUID> collectEntitiesToClean(CleanupRules rules, Map<EntityType, Integer> typeCounts) {
         List<UUID> entities = new ArrayList<>();
         
         for (World world : Bukkit.getWorlds()) {
-            if (worldBlacklistCache.contains(world.getName())) {
+            if (!rules.coversWorld(world)) {
                 continue;
             }
             
             for (Entity entity : world.getEntities()) {
-                if (!isEntityEligible(entity)) {
+                if (!isEntityEligible(rules, entity)) {
                     continue;
                 }
                 entities.add(entity.getUniqueId());
@@ -508,20 +541,20 @@ public class CleanerService {
         return entities;
     }
     
-    private boolean isEntityEligible(Entity entity) {
-        if (!entityTypesCache.contains(entity.getType())
-                || worldBlacklistCache.contains(entity.getWorld().getName())
-                || (config.isEntityWhitelistNamed() && entity.getCustomName() != null)) {
+    private static boolean isEntityEligible(CleanupRules rules, Entity entity) {
+        if (!rules.lists().entityTypes().contains(entity.getType())
+                || !rules.coversWorld(entity.getWorld())
+                || (rules.spareNamed() && entity.getCustomName() != null)) {
             return false;
         }
         if (entity instanceof LivingEntity living) {
-            if (config.isEntityWhitelistPersistent() && !living.getRemoveWhenFarAway()) {
+            if (rules.sparePersistent() && !living.getRemoveWhenFarAway()) {
                 return false;
             }
-            if (config.isEntityWhitelistLeashed() && living.isLeashed()) {
+            if (rules.spareLeashed() && living.isLeashed()) {
                 return false;
             }
-            if (config.isEntityWhitelistTamed() && living instanceof Tameable tameable && tameable.isTamed()) {
+            if (rules.spareTamed() && living instanceof Tameable tameable && tameable.isTamed()) {
                 return false;
             }
         }
@@ -668,7 +701,7 @@ public class CleanerService {
 
     /** As {@link #forceCleanItems()}, also replying to a sender outside the player broadcast. */
     public int forceCleanItems(CommandSender sender) {
-        List<UUID> items = collectItemsToClean();
+        List<UUID> items = collectItemsToClean(currentRules());
         cleanItemsWithBatch(PreItemCleanEvent.CleanTrigger.MANUAL, count -> { }, sender);
         itemCountdown = config.getItemCleanInterval();
         return items.size();
@@ -686,7 +719,7 @@ public class CleanerService {
     /** As {@link #forceCleanEntities()}, also replying to a sender outside the player broadcast. */
     public int forceCleanEntities(CommandSender sender) {
         Map<EntityType, Integer> typeCounts = new HashMap<>();
-        List<UUID> entities = collectEntitiesToClean(typeCounts);
+        List<UUID> entities = collectEntitiesToClean(currentRules(), typeCounts);
         cleanEntitiesWithBatch(PreEntityCleanEvent.CleanTrigger.MANUAL, count -> { }, sender);
         entityCountdown = config.getEntityCleanInterval();
         return entities.size();
@@ -712,8 +745,8 @@ public class CleanerService {
     /** As {@link #forceCleanAll()}, replying to the sender as each component cleanup completes. */
     public int[] forceCleanAll(CommandSender sender) {
         long startTime = System.currentTimeMillis();
-        int itemCount = collectItemsToClean().size();
-        int entityCount = collectEntitiesToClean(new HashMap<>()).size();
+        int itemCount = collectItemsToClean(currentRules()).size();
+        int entityCount = collectEntitiesToClean(currentRules(), new HashMap<>()).size();
 
         AtomicInteger halvesPending = new AtomicInteger(2);
         AtomicInteger removed = new AtomicInteger(0);
@@ -745,7 +778,7 @@ public class CleanerService {
                 totalEntities++;
                 if (entity instanceof Item) {
                     itemCount++;
-                } else if (entityTypesCache.contains(entity.getType())) {
+                } else if (lists.entityTypes().contains(entity.getType())) {
                     mobCount++;
                 }
             }

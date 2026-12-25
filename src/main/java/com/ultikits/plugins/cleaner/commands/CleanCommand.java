@@ -98,10 +98,19 @@ public class CleanCommand extends BaseCommandExecutor {
     @CmdMapping(format = "status")
     public void status(@CmdSender CommandSender sender) {
         messages.send(sender, messages.key("cleaner.status.title"));
-        messages.send(sender, messages.key("cleaner.status.next.item.clean"),
-                Arg.string("time", String.valueOf(cleanerService.getItemCountdown())));
-        messages.send(sender, messages.key("cleaner.status.next.entity.clean"),
-                Arg.string("time", String.valueOf(cleanerService.getEntityCountdown())));
+        // A countdown stands still while its cleanup is off
+        if (config.isItemCleanEnabled()) {
+            messages.send(sender, messages.key("cleaner.status.next.item.clean"),
+                    Arg.string("time", String.valueOf(cleanerService.getItemCountdown())));
+        } else {
+            messages.send(sender, messages.key("cleaner.status.item.clean.off"));
+        }
+        if (config.isEntityCleanEnabled()) {
+            messages.send(sender, messages.key("cleaner.status.next.entity.clean"),
+                    Arg.string("time", String.valueOf(cleanerService.getEntityCountdown())));
+        } else {
+            messages.send(sender, messages.key("cleaner.status.entity.clean.off"));
+        }
         
         if (cleanerService.isCleaningInProgress()) {
             messages.send(sender, messages.key("cleaner.status.cleaning"));

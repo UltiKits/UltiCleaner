@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 class CleanCommandTest {
     @Autowired private CleanerService cleaner;
+    @Autowired private CleanerConfig config;
     @Autowired private Messages messages;
     private CleanerReplies replies;
     private ServerMock server;
@@ -122,6 +123,31 @@ class CleanCommandTest {
                     string("percent", critical ? "62" : "35"));
         }
         assertThat(player.nextComponentMessage()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "false, true, en, Scheduled item cleanup: Off, Next entity cleanup: 456 seconds",
+            "true, false, en, Next item cleanup: 123 seconds, Scheduled entity cleanup: Off",
+            "false, false, zh, 定时物品清理: 已关闭, 定时实体清理: 已关闭"
+    })
+    void statusShowsOffInsteadOfAFrozenCountdown(boolean items, boolean entities, String locale,
+                                                 String itemLine, String entityLine) {
+        player.setLocale(Locale.forLanguageTag(locale));
+        config.setItemCleanEnabled(items);
+        config.setEntityCleanEnabled(entities);
+        try {
+            run("clean status");
+            chat.assertMessage(player, messages.key("cleaner.status.title"));
+            var plain = PlainTextComponentSerializer.plainText();
+            assertThat(plain.serialize(player.nextComponentMessage())).isEqualTo(itemLine);
+            assertThat(plain.serialize(player.nextComponentMessage())).isEqualTo(entityLine);
+            chat.assertMessage(player, messages.key("cleaner.status.idle"));
+            assertThat(player.nextComponentMessage()).isNull();
+        } finally {
+            config.setItemCleanEnabled(true);
+            config.setEntityCleanEnabled(true);
+        }
     }
 
     @ParameterizedTest

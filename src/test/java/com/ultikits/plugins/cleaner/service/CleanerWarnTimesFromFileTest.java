@@ -57,7 +57,7 @@ class CleanerWarnTimesFromFileTest {
         player.kick();
         Files.write(file, original);
         config.reload();
-        service.reload();
+        service.restartCountdowns();
     }
 
     private CleanerConfig load(String yaml) throws IOException {
@@ -69,7 +69,7 @@ class CleanerWarnTimesFromFileTest {
 
     private CleanerService serviceFor(CleanerConfig bound) {
         assertThat(bound).isSameAs(config);
-        service.reload();
+        service.restartCountdowns();
         return service;
     }
 
@@ -179,13 +179,13 @@ class CleanerWarnTimesFromFileTest {
     @Test
     @DisplayName("every reload names an empty list again; a usable list produces no module warning (#34)")
     void reloadWarnsAgainAndAUsableListIsQuiet() throws Exception {
-        CleanerService empty = serviceFor(load("item:\n  warn-times: []\n"));
-        empty.reload();
+        serviceFor(load("item:\n  warn-times: []\n"));
+        config.reload();
 
         assertThat(moduleWarnings()).hasSize(2).allSatisfy(w -> assertThat(w).contains("item.warn-times"));
 
         log.clear();
-        serviceFor(load("item:\n  warn-times: [10, 1]\n")).reload();
+        serviceFor(load("item:\n  warn-times: [10, 1]\n"));
 
         assertThat(moduleWarnings()).noneMatch(w -> w.contains("warn-times"));
     }

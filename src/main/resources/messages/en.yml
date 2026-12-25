@@ -23,6 +23,8 @@ cleaner.cmd.help.status: "<yellow>/clean status <white>- View cleanup status"
 cleaner.status.title: "<gold>=== Cleanup Status ==="
 cleaner.status.next.item.clean: "<yellow>Next item cleanup: <white><time> seconds"
 cleaner.status.next.entity.clean: "<yellow>Next entity cleanup: <white><time> seconds"
+cleaner.status.item.clean.off: "<yellow>Scheduled item cleanup: <gray>Off"
+cleaner.status.entity.clean.off: "<yellow>Scheduled entity cleanup: <gray>Off"
 cleaner.status.cleaning: "<yellow>Cleanup status: <green>In progress..."
 cleaner.status.idle: "<yellow>Cleanup status: <gray>Idle"
 

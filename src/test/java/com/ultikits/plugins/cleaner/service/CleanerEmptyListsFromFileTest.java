@@ -53,7 +53,7 @@ class CleanerEmptyListsFromFileTest {
         CleanerTestFixture.fallbackLanguage("en");
         Files.write(file().toPath(), original);
         config.reload();
-        service.reload();
+        service.restartCountdowns();
     }
 
     private File file() {
@@ -69,16 +69,16 @@ class CleanerEmptyListsFromFileTest {
 
     private CleanerService start(CleanerConfig bound) {
         assertThat(bound).isSameAs(config);
-        service.init();
+        service.restartCountdowns();
         return service;
     }
 
     /** The entity types the service's next entity cleanup removes, as it resolved them from the loaded list. */
-    @SuppressWarnings({"unchecked", "PMD.AvoidAccessibilityAlteration"}) // reads the resolved set the cleanup consults
+    @SuppressWarnings("PMD.AvoidAccessibilityAlteration") // reads the resolved set the cleanup consults
     private static Set<EntityType> eligibleTypes(CleanerService service) throws Exception {
-        Field field = CleanerService.class.getDeclaredField("entityTypesCache");
+        Field field = CleanerService.class.getDeclaredField("lists");
         field.setAccessible(true);
-        return new HashSet<>((Set<EntityType>) field.get(service));
+        return new HashSet<>(((CleanerService.CleanupLists) field.get(service)).entityTypes());
     }
 
     private static Set<EntityType> types(List<String> names) {
@@ -152,7 +152,7 @@ class CleanerEmptyListsFromFileTest {
         assertThat(firstLoadWarnings).filteredOn(w -> w.contains("entity.types")).containsExactly(summary);
         assertThat(firstLoadWarnings).hasSize(3);
 
-        service.reload();
+        config.reload();
 
         assertThat(eligibleTypes(service)).isEmpty();
         List<String> bothLoadsWarnings = moduleWarnings();
@@ -161,7 +161,7 @@ class CleanerEmptyListsFromFileTest {
         assertThat(Files.readAllBytes(file().toPath())).as("cache loading never rewrites the operator's config").isEqualTo(before);
 
         config.setEntityTypes(Collections.singletonList("ZOMBIE"));
-        service.reload();
+        service.init();
         assertThat(eligibleTypes(service)).containsExactly(EntityType.ZOMBIE);
         assertThat(moduleWarnings()).hasSize(6);
     }
@@ -173,7 +173,7 @@ class CleanerEmptyListsFromFileTest {
         byte[] before = Files.readAllBytes(file().toPath());
 
         CleanerService service = start(config);
-        service.reload();
+        config.reload();
 
         assertThat(eligibleTypes(service)).containsExactly(EntityType.ZOMBIE);
         assertThat(moduleWarnings()).hasSize(2).allMatch(w -> w.contains("FOO"));
@@ -186,12 +186,12 @@ class CleanerEmptyListsFromFileTest {
         CleanerConfig config = load("entity:\n  types: [ZOMBIE]\n");
         config.setEntityTypes(Collections.<String>emptyList());
 
-        CleanerService service = start(config);
+        service.init();
         assertThat(eligibleTypes(service)).isEmpty();
         assertThat(moduleWarnings()).isEmpty();
 
         config.setEntityTypes(null);
-        service.reload();
+        service.init();
         assertThat(eligibleTypes(service)).isEmpty();
         assertThat(moduleWarnings()).isEmpty();
     }

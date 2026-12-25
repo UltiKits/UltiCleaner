@@ -9,7 +9,6 @@ import com.ultikits.ultitools.abstracts.AbstractConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntry;
 import com.ultikits.ultitools.annotations.config.NotEmpty;
-import com.ultikits.ultitools.annotations.config.Pattern;
 import com.ultikits.ultitools.annotations.config.Range;
 
 import lombok.Getter;
@@ -161,37 +160,31 @@ public class CleanerConfig extends AbstractConfigEntity {
     private int criticalTpsReduction = 50;
     
     // ============ Messages ============
-    @Pattern(regex = "(?s).*[^\\x00-\\x20].*")
+    // null or blank means the built-in text (BroadcastTemplate), so these fields carry no constraint
     @ConfigEntry(path = "messages.warn", comment = "{cleaner.cleaner.config.comment.messages.warn}",
             previousComments = {"Cleanup warning message ({TIME} is the remaining seconds)", "清理警告消息 ({TIME}为剩余秒数)"})
     private String warnMessage;
 
-    @Pattern(regex = "(?s).*[^\\x00-\\x20].*")
     @ConfigEntry(path = "messages.entity-warn", comment = "{cleaner.cleaner.config.comment.messages.entity.warn}",
             previousComments = {"Entity cleanup warning message", "实体清理警告消息"})
     private String entityWarnMessage;
 
-    @Pattern(regex = "(?s).*[^\\x00-\\x20].*")
     @ConfigEntry(path = "messages.item-cleaned", comment = "{cleaner.cleaner.config.comment.messages.item.cleaned}",
             previousComments = {"Item cleanup finished message ({COUNT} is the number cleaned)", "物品清理完成消息 ({COUNT}为清理数量)"})
     private String itemCleanedMessage;
 
-    @Pattern(regex = "(?s).*[^\\x00-\\x20].*")
     @ConfigEntry(path = "messages.entity-cleaned", comment = "{cleaner.cleaner.config.comment.messages.entity.cleaned}",
             previousComments = {"Entity cleanup finished message ({COUNT} is the number cleaned)", "实体清理完成消息 ({COUNT}为清理数量)"})
     private String entityCleanedMessage;
 
-    @Pattern(regex = "(?s).*[^\\x00-\\x20].*")
     @ConfigEntry(path = "messages.smart-triggered", comment = "{cleaner.cleaner.config.comment.messages.smart.triggered}",
             previousComments = {"Smart cleanup triggered message", "智能清理触发消息"})
     private String smartCleanTriggeredMessage;
 
-    @Pattern(regex = "(?s).*[^\\x00-\\x20].*")
     @ConfigEntry(path = "messages.clean-progress", comment = "{cleaner.cleaner.config.comment.messages.clean.progress}",
             previousComments = {"Cleanup progress message", "清理进度消息"})
     private String cleanProgressMessage;
 
-    @Pattern(regex = "(?s).*[^\\x00-\\x20].*")
     @ConfigEntry(path = "messages.clean-cancelled", comment = "{cleaner.cleaner.config.comment.messages.clean.cancelled}",
             previousComments = {"Cleanup cancelled message", "清理被取消消息"})
     private String cleanCancelledMessage;

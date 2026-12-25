@@ -62,11 +62,13 @@ text in the existing `messages.*` config key; legacy `&` color codes and `{TIME}
 | `/clean entities` | `ulticleaner.clean` | 立即清理实体 |
 | `/clean all` | `ulticleaner.clean` | 清理所有物品和实体 |
 | `/clean check` | `ulticleaner.clean` | 查看服务器实体统计 |
-| `/clean status` | `ulticleaner.clean` | 查看清理状态和倒计时 |
+| `/clean status` | `ulticleaner.clean` | 查看清理状态和倒计时；定时清理关闭时显示「已关闭」 |
 
 ## ⚙️ 配置文件
 
-`messages.*` 的值留空或设为 `null` 时使用内置广播（`language: auto` 时按玩家语言显示）；填写自定义文本则覆盖全服，支持 `&` 色码和对应的 `{…}` 参数，默认文案见模块目录的 `messages/reference/`。
+`messages.*` 的值留空（包括空文本 `''`）或设为 `null` 时使用内置广播（`language: auto` 时按玩家语言显示）；填写自定义文本则覆盖全服，支持 `&` 色码和对应的 `{…}` 参数，默认文案见模块目录的 `messages/reference/`。
+
+在面板中修改的名单和保护设置从下一次清理开始生效，无需 `/ul reload`；正在进行的清理仍按开始时的设置完成。
 
 ```yaml
 # ============ 物品清理 ============
