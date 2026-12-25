@@ -9,16 +9,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- A cleanup that is already running finishes with the lists and protection settings it started with. A change made
-  while it runs applies to the next cleanup.
-- 正在进行的清理会一直使用开始时的名单和保护设置，直到结束。清理期间所做的修改从下一次清理开始生效。
+- Protection added while a cleanup runs also covers the items and mobs it has not removed yet. This applies to every
+  list and protection setting, `item.whitelist`, `item.ignore-named` and `item.ignore-recent` included, which were
+  checked only at the start before. Protection removed while a cleanup runs applies from the next cleanup.
+- 清理进行中新加的保护，对尚未移除的物品和生物立即生效。这适用于所有名单和保护设置，包括以前只在开始时检查的
+  `item.whitelist`、`item.ignore-named` 和 `item.ignore-recent`。清理进行中取消的保护，从下一次清理开始生效。
 
 ### Fixed
 
-- `item.whitelist`, `entity.types` and `worlds.blacklist` edited in the panel now apply to the next cleanup. Before,
+- `item.whitelist`, `entity.types` and `worlds.blacklist` edited in the panel now apply without a reload. Before,
   cleanup kept the old lists until `/ul reload UltiCleaner` or a restart and could remove items you had just
   protected (UltiKits/UltiCleaner#74).
-- 在面板中修改的 `item.whitelist`、`entity.types` 和 `worlds.blacklist` 现在从下一次清理开始生效。之前在执行
+- 在面板中修改的 `item.whitelist`、`entity.types` 和 `worlds.blacklist` 现在无需重载即可生效。之前在执行
   `/ul reload UltiCleaner` 或重启前仍使用旧名单，可能清掉刚加入保护的物品（UltiKits/UltiCleaner#74）。
 - An empty `messages.*` value such as `warn: ''` now means the built-in text, as the comment in `config/cleaner.yml`
   says. Before, it stopped the module from loading (UltiKits/UltiCleaner#75).

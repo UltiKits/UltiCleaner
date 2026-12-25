@@ -27,6 +27,7 @@ import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Tameable;
+import org.bukkit.inventory.ItemStack;
 
 import java.util.*;
 import java.time.Duration;
@@ -171,8 +172,9 @@ public class CleanerService {
     }
 
     /**
-     * What one cleanup removes and spares. A cleanup takes these once, when it starts, and uses them until its
-     * last batch, so a configuration change in between applies to the next cleanup as a whole.
+     * What a cleanup removes and spares. A cleanup collects its targets with the rules in force when it starts, and
+     * removes a target only if those rules and the ones in force at that moment both allow it. A configuration change
+     * in between can therefore spare more of the remaining targets, never fewer.
      */
     private record CleanupRules(CleanupLists lists, boolean ignoreNamedItems, int ignoreRecentSeconds,
                                 boolean spareNamed, boolean spareLeashed, boolean spareTamed,
@@ -371,7 +373,7 @@ public class CleanerService {
         // Batch remove
         itemCleaningInProgress = true;
         removeEntitiesInBatches(finalItems, config.getCleanBatchSize(),
-                item -> rules.coversWorld(item.getWorld()), count -> {
+                item -> isItemEligible(rules, item) && isItemEligible(currentRules(), item), count -> {
             itemCleaningInProgress = false;
             long duration = System.currentTimeMillis() - startTime;
             broadcastItemCleaned(count, sender);
@@ -433,7 +435,7 @@ public class CleanerService {
         // Batch remove
         entityCleaningInProgress = true;
         removeEntitiesInBatches(finalEntities, config.getCleanBatchSize(),
-                entity -> isEntityEligible(rules, entity), count -> {
+                entity -> isEntityEligible(rules, entity) && isEntityEligible(currentRules(), entity), count -> {
             entityCleaningInProgress = false;
             long duration = System.currentTimeMillis() - startTime;
             broadcastEntityCleaned(count, sender);
@@ -484,32 +486,7 @@ public class CleanerService {
             }
             
             for (Entity entity : world.getEntities()) {
-                if (entity instanceof Item) {
-                    Item item = (Item) entity;
-                    
-                    // Check if in whitelist
-                    if (item.getItemStack() != null) {
-                        String typeName = item.getItemStack().getType().name();
-                        if (rules.lists().itemWhitelist().contains(typeName)) {
-                            continue;
-                        }
-                        
-                        // Check if named
-                        if (rules.ignoreNamedItems() && 
-                            item.getItemStack().hasItemMeta() && 
-                            item.getItemStack().getItemMeta().hasDisplayName()) {
-                            continue;
-                        }
-                    }
-                    
-                    // Check if recently dropped
-                    if (rules.ignoreRecentSeconds() > 0) {
-                        int ticksAlive = item.getTicksLived();
-                        if (ticksAlive < rules.ignoreRecentSeconds() * 20) {
-                            continue;
-                        }
-                    }
-                    
+                if (isItemEligible(rules, entity)) {
                     items.add(entity.getUniqueId());
                 }
             }
@@ -541,6 +518,23 @@ public class CleanerService {
         return entities;
     }
     
+    private static boolean isItemEligible(CleanupRules rules, Entity entity) {
+        if (!(entity instanceof Item item) || !rules.coversWorld(item.getWorld())) {
+            return false;
+        }
+        ItemStack stack = item.getItemStack();
+        if (stack != null) {
+            if (rules.lists().itemWhitelist().contains(stack.getType().name())) {
+                return false;
+            }
+            if (rules.ignoreNamedItems() && stack.hasItemMeta() && stack.getItemMeta().hasDisplayName()) {
+                return false;
+            }
+        }
+        // Recently dropped
+        return item.getTicksLived() >= rules.ignoreRecentSeconds() * 20;
+    }
+
     private static boolean isEntityEligible(CleanupRules rules, Entity entity) {
         if (!rules.lists().entityTypes().contains(entity.getType())
                 || !rules.coversWorld(entity.getWorld())

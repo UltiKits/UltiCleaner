@@ -68,7 +68,7 @@ text in the existing `messages.*` config key; legacy `&` color codes and `{TIME}
 
 `messages.*` 的值留空（包括空文本 `''`）或设为 `null` 时使用内置广播（`language: auto` 时按玩家语言显示）；填写自定义文本则覆盖全服，支持 `&` 色码和对应的 `{…}` 参数，默认文案见模块目录的 `messages/reference/`。
 
-在面板中修改的名单和保护设置从下一次清理开始生效，无需 `/ul reload`；正在进行的清理仍按开始时的设置完成。
+在面板中修改的名单和保护设置无需 `/ul reload` 即可生效。清理进行中新加的保护对尚未移除的物品和实体立即生效；取消的保护从下一次清理开始生效。
 
 ```yaml
 # ============ 物品清理 ============
@@ -134,7 +134,7 @@ A listener can spare individual items by removing their UUIDs during the event.
 The example below protects items in `protected_world` when the handler runs.
 It does not run again between batches. To protect items that enter a world later,
 add that world to `worlds.blacklist`. Cleanup checks each item's current world
-again just before removal.
+and all other protection rules again just before removal.
 See the [tested listener](src/test/java/com/ultikits/plugins/cleaner/service/ProtectedWorldListener.java) for imports.
 
 ```java
